@@ -89,6 +89,13 @@ interface CanvasObjectsContextValue {
   /** Goes up each time a design is loaded (opened, switched, started afresh), not on edits. */
   loadVersion: number;
   /**
+   * Replaces the design's pages in one go, for changes made by code (e.g. an
+   * assistant). A page keeps its history: new items on it are one undo step,
+   * and undoing it brings back the page's old background and size too. Pages
+   * left out are removed.
+   */
+  replacePages: (pages: CanvasPage[], openPageId?: string) => void;
+  /**
    * Print on demand: shows another product picture on a page (e.g. another
    * colour), keeping the customer's design and undo history. Only the
    * picture made by `createMockupProject` changes.
@@ -103,6 +110,20 @@ const CanvasObjectsContext = createContext<CanvasObjectsContextValue | undefined
 interface CanvasObjectsProviderProps {
   children: React.ReactNode;
 }
+
+/**
+ * How a page looked besides its items, for undo steps that changed that too
+ * (a template opened, an assistant's change). Kept by the step's items, so
+ * ordinary steps carry nothing extra.
+ */
+const pageLooks = new WeakMap<CanvasObject[], Pick<CanvasPage, 'background' | 'size'>>();
+
+/** The page with other items from its history, and the look that went with them, if it was kept. */
+const withHistoryState = (page: CanvasPage, objects: CanvasObject[]): CanvasPage => {
+  const look = pageLooks.get(objects);
+  if (look) pageLooks.set(page.objects, { background: page.background, size: page.size });
+  return { ...page, ...look, objects, selectedIds: [], undoGroup: undefined };
+};
 
 const generatePageId = () => `page_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
 
@@ -506,13 +527,13 @@ export const CanvasObjectsProvider: React.FC<CanvasObjectsProviderProps> = ({ ch
     [modifyActivePage, setCanvasSize]
   );
 
-  // Sync EditorContext canvasSize whenever the active page changes
+  // Sync EditorContext canvasSize whenever the active page, or its size (undo, an assistant), changes
   useEffect(() => {
     if (activePage.size) {
       setCanvasSize(activePage.size);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePage.id]);
+  }, [activePage.id, activePage.size?.width, activePage.size?.height]);
 
   const getCenterPosition = useCallback(
     (objWidth: number, objHeight: number) => ({
@@ -639,7 +660,12 @@ export const CanvasObjectsProvider: React.FC<CanvasObjectsProviderProps> = ({ ch
   const updateObject = useCallback(
     (id: string, updates: Partial<CanvasObject>) => {
       modifyObjects(
-        (prev) => prev.map((obj) => (obj.id === id ? ({ ...obj, ...updates } as CanvasObject) : obj)),
+        (prev) => prev.map((obj) => {
+          if (obj.id !== id) return obj;
+          // A plain colour picked for a shape with a gradient takes the gradient's place
+          const plain = 'fill' in updates && !('fillType' in updates) && 'fillType' in obj && obj.fillType !== 'solid' ? { fillType: 'solid' } : undefined;
+          return { ...obj, ...updates, ...plain } as CanvasObject;
+        }),
         true
       );
     },
@@ -1240,13 +1266,7 @@ export const CanvasObjectsProvider: React.FC<CanvasObjectsProviderProps> = ({ ch
       const previousState = page.past[page.past.length - 1];
       const newPast = page.past.slice(0, page.past.length - 1);
 
-      return {
-        ...page,
-        past: newPast,
-        future: [...page.future, page.objects],
-        objects: previousState,
-        selectedIds: [],
-      };
+      return { ...withHistoryState(page, previousState), past: newPast, future: [...page.future, page.objects] };
     });
   }, [clearDebounceTimer, modifyActivePage]);
 
@@ -1258,13 +1278,7 @@ export const CanvasObjectsProvider: React.FC<CanvasObjectsProviderProps> = ({ ch
       const nextState = page.future[page.future.length - 1];
       const newFuture = page.future.slice(0, page.future.length - 1);
 
-      return {
-        ...page,
-        future: newFuture,
-        past: [...page.past, page.objects],
-        objects: nextState,
-        selectedIds: [],
-      };
+      return { ...withHistoryState(page, nextState), future: newFuture, past: [...page.past, page.objects] };
     });
   }, [clearDebounceTimer, modifyActivePage]);
 
@@ -1273,7 +1287,12 @@ export const CanvasObjectsProvider: React.FC<CanvasObjectsProviderProps> = ({ ch
       prev.map((page) => {
         if (page.id !== pageId) return page;
         const size = page.size ?? canvasSize;
-        const swap = (objects: CanvasObject[]) => withMockup(objects, size, change);
+        const swap = (objects: CanvasObject[]) => {
+          const swapped = withMockup(objects, size, change);
+          const look = pageLooks.get(objects);
+          if (look) pageLooks.set(swapped, look);
+          return swapped;
+        };
         return {
           ...page,
           objects: swap(page.objects),
@@ -1286,6 +1305,38 @@ export const CanvasObjectsProvider: React.FC<CanvasObjectsProviderProps> = ({ ch
   }, [canvasSize]);
 
   const replaceMockupPicture = useCallback((pageId: string, src: string) => replaceMockup(pageId, { src }), [replaceMockup]);
+
+  const replacePages = useCallback(
+    (incoming: CanvasPage[], openPageId?: string) => {
+      if (incoming.length === 0) return;
+      clearDebounceTimer();
+      setPages((prev) => {
+        const current = new Map(prev.map((page) => [page.id, page]));
+        return incoming.map((page, order) => {
+          const before = current.get(page.id);
+          const objects = synchronizeGroupChildren(page.objects);
+          if (!before) return { ...page, order, objects, selectedIds: [], past: [], future: [], undoGroup: undefined };
+          const next = { ...before, name: page.name, order, size: page.size, background: page.background };
+          const looksSame = before.background === page.background && before.size?.width === page.size?.width && before.size?.height === page.size?.height;
+          if (page.objects === before.objects && looksSame) return next;
+          // A change of background alone is a step of its own: the same items, kept as a new list
+          const step = page.objects === before.objects ? [...before.objects] : before.objects;
+          if (!looksSame) pageLooks.set(step, { background: before.background, size: before.size });
+          const ids = new Set(objects.map((object) => object.id));
+          return {
+            ...next,
+            objects,
+            selectedIds: before.selectedIds.filter((id) => ids.has(id)),
+            past: [...before.past, step],
+            future: [],
+            undoGroup: undefined,
+          };
+        });
+      });
+      if (openPageId) setActivePageId(openPageId);
+    },
+    [clearDebounceTimer]
+  );
 
   const loadProjectData = useCallback(
     (incomingPages: CanvasPage[], incomingActivePageId: string, fallbackSize?: { width: number; height: number }) => {
@@ -1391,15 +1442,19 @@ export const CanvasObjectsProvider: React.FC<CanvasObjectsProviderProps> = ({ ch
 
       const maybeBackground = payload.background as CanvasBackground | undefined;
 
-      modifyActivePage((page) => ({
-        ...page,
-        objects: nextObjects,
-        selectedIds: [],
-        past: [...page.past, page.objects],
-        future: [],
-        viewState: isValidViewState(maybeViewState) ? maybeViewState : page.viewState,
-        background: maybeBackground !== undefined ? maybeBackground : page.background,
-      }));
+      modifyActivePage((page) => {
+        // Undo brings back the page's old background and size along with its items
+        pageLooks.set(page.objects, { background: page.background, size: page.size });
+        return {
+          ...page,
+          objects: nextObjects,
+          selectedIds: [],
+          past: [...page.past, page.objects],
+          future: [],
+          viewState: isValidViewState(maybeViewState) ? maybeViewState : page.viewState,
+          background: maybeBackground !== undefined ? maybeBackground : page.background,
+        };
+      });
 
       return { success: true, importedCount: nextObjects.length };
     },
@@ -1457,11 +1512,13 @@ export const CanvasObjectsProvider: React.FC<CanvasObjectsProviderProps> = ({ ch
       importActivePageJson,
       loadProjectData,
       loadVersion,
+      replacePages,
       replaceMockupPicture,
       replaceMockup,
     }),
     [
       loadVersion,
+      replacePages,
       pages,
       activePageId,
       activePage,

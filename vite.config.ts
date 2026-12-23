@@ -55,10 +55,14 @@ export default defineConfig({
   },
   build: {
     lib: {
-      entry: path.resolve(__dirname, "src/index.ts"),
+      entry: {
+        index: path.resolve(__dirname, "src/index.ts"),
+        // Plain data for servers: the AI tools' names, descriptions and inputs
+        "agent-tools": path.resolve(__dirname, "src/agent/tools.ts"),
+      },
       name: "SabiCanvas",
       formats: ["es", "cjs"],
-      fileName: (format) => (format === "es" ? "index.js" : "index.cjs"),
+      fileName: (format, entryName) => `${entryName}.${format === "es" ? "js" : "cjs"}`,
     },
     rollupOptions: {
       external: (id) => externalRegex.test(id),

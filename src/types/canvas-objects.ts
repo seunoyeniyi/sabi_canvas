@@ -80,6 +80,7 @@ export interface RectangleObject extends BaseCanvasObject {
   // Gradient support
   fillType?: 'solid' | 'linear-gradient' | 'radial-gradient';
   gradientColors?: string[];
+  /** Linear gradients, as in CSS: 90 runs left to right, 180 (the default) top to bottom. */
   gradientAngle?: number;
 }
 
@@ -90,6 +91,8 @@ export interface CircleObject extends BaseCanvasObject {
   strokeWidth: number;
   fillType?: 'solid' | 'linear-gradient' | 'radial-gradient';
   gradientColors?: string[];
+  /** Linear gradients, as in CSS: 90 runs left to right, 180 (the default) top to bottom. */
+  gradientAngle?: number;
 }
 
 export interface EllipseObject extends BaseCanvasObject {
@@ -101,6 +104,8 @@ export interface EllipseObject extends BaseCanvasObject {
   radiusY: number;
   fillType?: 'solid' | 'linear-gradient' | 'radial-gradient';
   gradientColors?: string[];
+  /** Linear gradients, as in CSS: 90 runs left to right, 180 (the default) top to bottom. */
+  gradientAngle?: number;
 }
 
 export interface TriangleObject extends BaseCanvasObject {
@@ -110,6 +115,8 @@ export interface TriangleObject extends BaseCanvasObject {
   strokeWidth: number;
   fillType?: 'solid' | 'linear-gradient' | 'radial-gradient';
   gradientColors?: string[];
+  /** Linear gradients, as in CSS: 90 runs left to right, 180 (the default) top to bottom. */
+  gradientAngle?: number;
 }
 
 export interface PolygonObject extends BaseCanvasObject {
@@ -120,6 +127,8 @@ export interface PolygonObject extends BaseCanvasObject {
   strokeWidth: number;
   fillType?: 'solid' | 'linear-gradient' | 'radial-gradient';
   gradientColors?: string[];
+  /** Linear gradients, as in CSS: 90 runs left to right, 180 (the default) top to bottom. */
+  gradientAngle?: number;
 }
 
 export interface StarObject extends BaseCanvasObject {
@@ -132,6 +141,8 @@ export interface StarObject extends BaseCanvasObject {
   strokeWidth: number;
   fillType?: 'solid' | 'linear-gradient' | 'radial-gradient';
   gradientColors?: string[];
+  /** Linear gradients, as in CSS: 90 runs left to right, 180 (the default) top to bottom. */
+  gradientAngle?: number;
 }
 
 export interface LineObject extends BaseCanvasObject {
@@ -173,6 +184,8 @@ export interface PathObject extends BaseCanvasObject {
   strokeWidth: number;
   fillType?: 'solid' | 'linear-gradient' | 'radial-gradient';
   gradientColors?: string[];
+  /** Linear gradients, as in CSS: 90 runs left to right, 180 (the default) top to bottom. */
+  gradientAngle?: number;
 }
 
 export interface TextSpan {

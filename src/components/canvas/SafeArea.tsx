@@ -2,35 +2,7 @@ import React, { useMemo, useState, useEffect } from 'react';
 import { Rect, Group, Line } from 'react-konva';
 import { SafeAreaProps } from '@sabi-canvas/types/canvas';
 import type { CanvasBackground } from '@sabi-canvas/types/pages';
-
-// Helper: compute linear gradient stops for Konva ([offset, color, offset, color, ...])
-function linearGradientColorStops(colors: string[]): (string | number)[] {
-  if (colors.length === 0) return [0, '#ffffff', 1, '#ffffff'];
-  if (colors.length === 1) return [0, colors[0], 1, colors[0]];
-  return colors.flatMap((c, i) => [i / (colors.length - 1), c]);
-}
-
-// Helper: compute gradient start/end points from angle (degrees), width, height
-function linearGradientPoints(
-  angle: number,
-  width: number,
-  height: number
-): { startX: number; startY: number; endX: number; endY: number } {
-  const rad = ((angle - 90) * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const cx = width / 2;
-  const cy = height / 2;
-  // Project to half-diagonal so gradient always spans full rect
-  const len =
-    Math.abs(cos) * width / 2 + Math.abs(sin) * height / 2;
-  return {
-    startX: cx - cos * len,
-    startY: cy - sin * len,
-    endX: cx + cos * len,
-    endY: cy + sin * len,
-  };
-}
+import { gradientColorStops, linearGradientPoints } from '@sabi-canvas/lib/gradient';
 
 // Helper: derive fill props from a CanvasBackground value
 function resolveFillProps(
@@ -54,7 +26,7 @@ function resolveFillProps(
     return {
       fillLinearGradientStartPoint: { x: pts.startX, y: pts.startY },
       fillLinearGradientEndPoint: { x: pts.endX, y: pts.endY },
-      fillLinearGradientColorStops: linearGradientColorStops(bg.colors),
+      fillLinearGradientColorStops: gradientColorStops(bg.colors),
     };
   }
 
@@ -67,7 +39,7 @@ function resolveFillProps(
       fillRadialGradientEndPoint: { x: cx, y: cy },
       fillRadialGradientStartRadius: 0,
       fillRadialGradientEndRadius: r,
-      fillRadialGradientColorStops: linearGradientColorStops(bg.colors),
+      fillRadialGradientColorStops: gradientColorStops(bg.colors),
     };
   }
 

@@ -47,6 +47,22 @@ interface CanvasObjectsProps {
   part?: 'all' | 'mockup' | 'customer';
 }
 
+/** A number for each state of an item: items are replaced, never edited, so a new object is a changed item. */
+const versions = new WeakMap<CanvasObject, number>();
+let latestVersion = 0;
+const versionOf = (object: CanvasObject): number => {
+  let version = versions.get(object);
+  if (version === undefined) {
+    latestVersion += 1;
+    version = latestVersion;
+    versions.set(object, version);
+  }
+  return version;
+};
+
+const descendantsOf = (children: CanvasObject[], childrenMap: Map<string, CanvasObject[]>): CanvasObject[] =>
+  children.flatMap((child) => [child, ...(child.type === 'group' ? descendantsOf(childrenMap.get(child.id) ?? [], childrenMap) : [])]);
+
 export const CanvasObjects: React.FC<CanvasObjectsProps> = ({
   stageRef,
   scale,
@@ -380,9 +396,9 @@ export const CanvasObjects: React.FC<CanvasObjectsProps> = ({
       const groupChildren = childrenMap.get(object.id) ?? [];
       const handleObjectDragStart = createDragStartHandler(object);
 
-      const cacheKey = [object, ...groupChildren]
-        .map((o) => `${o.id}:${o.x},${o.y},${o.scaleX},${o.scaleY},${o.rotation},${o.opacity},${o.visible}`)
-        .join('|');
+      // Everything in the group, however deep: any change to it (a colour,
+      // words, undo) draws the group's picture again
+      const cacheKey = [object, ...descendantsOf(groupChildren, childrenMap)].map(versionOf).join('|');
 
       return withMockupLock(
         <CachedGroupWrapper

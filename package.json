@@ -12,6 +12,11 @@
       "require": "./dist/index.cjs",
       "types": "./dist/index.d.ts"
     },
+    "./agent-tools": {
+      "types": "./dist/agent/tools.d.ts",
+      "import": "./dist/agent-tools.js",
+      "require": "./dist/agent-tools.cjs"
+    },
     "./styles": "./dist/style.css",
     "./theme.css": "./dist/theme.css"
   },

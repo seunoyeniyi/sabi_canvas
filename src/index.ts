@@ -68,6 +68,20 @@ export { EditorProvider, useEditor } from './contexts/EditorContext';
 export { CanvasObjectsProvider, useCanvasObjects } from './contexts/CanvasObjectsContext';
 export { CustomFontsProvider, useCustomFonts } from './contexts/CustomFontsContext';
 
+// ─── Your own AI assistant ────────────────────────────────────────────────────
+export { useDesignAgent } from './agent/DesignAgentContext';
+export { designTools } from './agent/tools';
+export type {
+  DesignAgent,
+  DesignCheckpoint,
+  DesignToolDefinition,
+  DesignToolName,
+  DesignToolResult,
+  ChangeDesignInput,
+  DesignItem,
+  DesignItemInput,
+} from './agent/types';
+
 // ─── Hooks ────────────────────────────────────────────────────────────────────
 export { useCanvasActions } from './hooks/useCanvasActions';
 export { useCanvasExport, renderStageArea } from './hooks/useCanvasExport';
@@ -114,6 +128,7 @@ export type {
   ExportedPage,
   TouchSelectionOptions,
   EditorCustomTool,
+  EditorSidePanel,
   ToolbarProps,
   ToolItem,
   EditorDrawerProps,

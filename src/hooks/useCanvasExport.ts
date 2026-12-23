@@ -5,6 +5,7 @@ import { ensureFontFamiliesReady } from '@sabi-canvas/lib/fontLoader';
 import type { CanvasBackground } from '@sabi-canvas/types/pages';
 import type { SabiCanvasThumbnailConfig } from '@sabi-canvas/contexts/SabiCanvasConfigContext';
 import { MOCKUP_LIGHTING_NAME } from '@sabi-canvas/lib/mockupRealism';
+import { gradientColorStops, linearGradientPoints } from '@sabi-canvas/lib/gradient';
 
 // ─── What the editor draws ─────────────────────────────────────────────────────
 
@@ -27,27 +28,7 @@ export function exportableChildren(group: Konva.Group): Konva.Node[] {
   return group.getChildren().filter((node) => node.name() !== MOCKUP_LIGHTING_NAME);
 }
 
-// ─── Background rendering helpers (mirror of SafeArea.tsx helpers) ────────────
-
-function gradientColorStops(colors: string[]): (string | number)[] {
-  if (colors.length === 0) return [0, '#ffffff', 1, '#ffffff'];
-  if (colors.length === 1) return [0, colors[0], 1, colors[0]];
-  return colors.flatMap((c, i) => [i / (colors.length - 1), c]);
-}
-
-function linearGradientPoints(
-  angle: number,
-  width: number,
-  height: number
-): { startX: number; startY: number; endX: number; endY: number } {
-  const rad = ((angle - 90) * Math.PI) / 180;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  const cx = width / 2;
-  const cy = height / 2;
-  const len = Math.abs(cos) * width / 2 + Math.abs(sin) * height / 2;
-  return { startX: cx - cos * len, startY: cy - sin * len, endX: cx + cos * len, endY: cy + sin * len };
-}
+// ─── Background rendering ──────────────────────────────────────────────────────
 
 /**
  * Adds a background Rect to the given layer matching the page's CanvasBackground.

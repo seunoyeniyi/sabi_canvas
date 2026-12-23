@@ -85,7 +85,7 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, ExtendedEditorCanvasP
     return () => observer.disconnect();
   }, []);
   const resolvedTheme = canvasConfig.resolvedTheme ?? domResolvedTheme;
-  const { editingTextId, startTextEdit, stopTextEdit, editingShapeTextId, startShapeTextEdit, stopShapeTextEdit, isCropMode, setIsCropMode, editingTableCell, startTableCellEdit, stopTableCellEdit, setSelectedTableCells, setInlineTextSelectionState, registerApplyInlineStyleFn, registerCropActions, drawColor, drawSize, drawTension, drawTool, editorMode, isMockupEnabled, activeToolPanel, setActiveToolPanel, touchSelection, isSelectMoreMode, setSelectMoreMode } = useEditor();
+  const { editingTextId, startTextEdit, stopTextEdit, editingShapeTextId, startShapeTextEdit, stopShapeTextEdit, isCropMode, setIsCropMode, editingTableCell, startTableCellEdit, stopTableCellEdit, setSelectedTableCells, setInlineTextSelectionState, registerApplyInlineStyleFn, registerCropActions, drawColor, drawSize, drawTension, drawTool, editorMode, isMockupEnabled, activeToolPanel, setActiveToolPanel, touchSelection, isSelectMoreMode, setSelectMoreMode, openSidePanelId } = useEditor();
   const [isObjectDragging, setIsObjectDragging] = useState(false);
   const [isTouchStagePanning, setIsTouchStagePanning] = useState(false);
   const [isStageZooming, setIsStageZooming] = useState(false);
@@ -279,7 +279,8 @@ export const EditorCanvas = forwardRef<EditorCanvasHandle, ExtendedEditorCanvasP
     containerRef,
     zoom: currentZoom,
     safeAreaTopInset: isMobile ? 40 : 40,
-    safeAreaBottomInset: isMobile ? 200 : 50,
+    // With a side panel open the bottom bar is gone, and only the page strip is left
+    safeAreaBottomInset: isMobile ? (openSidePanelId ? 48 : 200) : 50,
     safeAreaLeftInset: isMobile ? 0 : 30,
   });
 

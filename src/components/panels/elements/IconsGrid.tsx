@@ -9,52 +9,11 @@ import { useTheme } from '@sabi-canvas/providers/theme-provider';
 import { useDebounce } from '@sabi-canvas/hooks/use-debounce';
 import { useIconsQuery } from '@sabi-canvas/hooks/useIconsQuery';
 import { createPathObject, createImageObject } from '@sabi-canvas/types/canvas-objects';
+import { loadIcon } from '@sabi-canvas/lib/icons';
 import { toast } from 'sonner';
 
 interface IconsGridProps {
   onClose: () => void;
-}
-
-function isIconMultiColored(svgBody: string): boolean {
-  // Check for multi-colored fills (excluding 'currentColor', 'none', and 'inherit')
-  const fillColors = new Set();
-  const fillRegex = /fill="((?!currentColor|none|inherit)[^"]+)"/g;
-  let match;
-  while ((match = fillRegex.exec(svgBody)) !== null) {
-    fillColors.add(match[1].toLowerCase());
-  }
-
-  // Check for multi-colored strokes
-  const strokeRegex = /stroke="((?!currentColor|none|inherit)[^"]+)"/g;
-  while ((match = strokeRegex.exec(svgBody)) !== null) {
-    fillColors.add(match[1].toLowerCase());
-  }
-
-  // If we have more than one distinct color, it's multi-colored
-  if (fillColors.size > 1) return true;
-
-  // Check for non-path elements that often appear in complex graphics.
-  // extractPathData only handles <path d="...">, so any other shape means we should use ImageObject.
-  const complexElements = ['<rect', '<circle', '<ellipse', '<line', '<polyline', '<polygon', '<image', '<linearGradient', '<radialGradient'];
-  if (complexElements.some(el => svgBody.includes(el))) {
-    return true;
-  }
-
-  return false;
-}
-
-/**
- * Extracts all 'd' attributes from path elements in an SVG body string
- * and combines them into a single path data string.
- */
-function extractPathData(svgBody: string): string {
-  const pathRegex = /d="([^"]+)"/g;
-  let match;
-  let combinedPath = '';
-  while ((match = pathRegex.exec(svgBody)) !== null) {
-    combinedPath += match[1] + ' ';
-  }
-  return combinedPath.trim();
 }
 
 export const IconsGrid: React.FC<IconsGridProps> = ({ onClose }) => {
@@ -104,69 +63,23 @@ export const IconsGrid: React.FC<IconsGridProps> = ({ onClose }) => {
 
   const { resolvedTheme } = useTheme();
 
-  const handleGraphicClick = async (graphicPath: string) => {
-    const [prefix, name] = graphicPath.split(':');
-    const collectionInfo = collectionsMetadata[prefix];
-    let isColored = collectionInfo?.palette === true;
-
+  const handleGraphicClick = async (name: string) => {
     try {
-      const baseSize = 240;
-      const p = getCustomerModePlacement(baseSize, baseSize);
-      const x = p.x;
-      const y = p.y;
-      const size = p.width;
-
-      // Handle icons as PathObjects (recolorable) or SVG images (multi-colored)
-      // We fetch the icon data to perform a deeper check if metadata is ambiguous
-      const response = await fetch(`https://api.iconify.design/${prefix}.json?icons=${name}`);
-      if (!response.ok) throw new Error('Failed to fetch icon data');
-
-      const data = await response.json();
-      const iconData = data.icons[name];
-
-      if (!iconData || !iconData.body) {
+      const icon = await loadIcon(name);
+      if (!icon) {
         toast.error('Could not find icon data');
         return;
       }
 
-      // Fallback: If metadata doesn't explicitly say it's colored, inspect the body
-      if (!isColored && isIconMultiColored(iconData.body)) {
-        isColored = true;
-      }
-
-      if (isColored) {
-        const svgUrl = `https://api.iconify.design/${prefix}/${name}.svg`;
-        const newObj = createImageObject(
-          svgUrl,
-          { x, y },
-          { width: size, height: size }
-        );
-        addObject(newObj);
+      const baseSize = 240;
+      const { x, y, width: size } = getCustomerModePlacement(baseSize, baseSize);
+      const dimensions = { width: size, height: (size * icon.height) / icon.width };
+      if (icon.kind === 'path') {
+        // The icon's viewBox is stretched to its size on the page, so it
+        // resizes like any other shape (no extra scale to lose on resize)
+        addObject(createPathObject(icon.data, { x, y }, dimensions, 'hsl(217, 91%, 60%)', { width: icon.width, height: icon.height }));
       } else {
-        const pathData = extractPathData(iconData.body);
-        if (!pathData) {
-          // If no path data found but it wasn't caught by isIconMultiColored, 
-          // it might be an empty icon or use something we missed. 
-          // Fallback to image just in case.
-          const svgUrl = `https://api.iconify.design/${prefix}/${name}.svg`;
-          const newObj = createImageObject(svgUrl, { x, y }, { width: size, height: size });
-          addObject(newObj);
-        } else {
-          const originalWidth = iconData.width || data.width || 24;
-          const originalHeight = iconData.height || data.height || 24;
-
-          // The icon's viewBox is stretched to its size on the page, so it
-          // resizes like any other shape (no extra scale to lose on resize)
-          const newObj = createPathObject(
-            pathData,
-            { x, y },
-            { width: size, height: (size * originalHeight) / originalWidth },
-            'hsl(217, 91%, 60%)',
-            { width: originalWidth, height: originalHeight }
-          );
-
-          addObject(newObj);
-        }
+        addObject(createImageObject(icon.src(), { x, y }, dimensions));
       }
 
       onClose();

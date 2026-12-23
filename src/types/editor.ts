@@ -33,6 +33,8 @@ export interface AppBarProps {
   /** Passed to `saveAction.onClick`. EditorLayout provides it. */
   saveActionContext?: SaveActionContext;
   centerContent?: React.ReactNode;
+  /** Just before the save action and Download, e.g. your own buttons. */
+  end?: React.ReactNode;
   className?: string;
   hideTitle?: boolean;
   /**
@@ -159,6 +161,10 @@ export interface EditorApi {
   saveState: () => EditorSaveState;
   /** The design as it is now counts as saved, e.g. after your own "Save" step. */
   markSaved: () => void;
+  /** Reads and changes the design for an AI or your own code. Inside the editor, use `useDesignAgent()`. */
+  agent: import('@sabi-canvas/agent/types').DesignAgent;
+  /** Opens one of your `sidePanels` by id, or closes the open one with `null`. */
+  openSidePanel: (id: string | null) => void;
 }
 
 /**
@@ -377,6 +383,48 @@ export interface EditorCustomTool {
   showIn?: 'all' | 'editor' | 'customer';
 }
 
+/**
+ * Your own panel docked beside the canvas, with its own button in the top
+ * bar, e.g. a chat with your AI assistant. The canvas makes room for it, so
+ * the design stays in view: on the right on wide screens, below on phones.
+ * Pass a list to `<EditorLayout sidePanels={…} />`, made once (a constant or
+ * `useMemo`), so panels keep their state.
+ */
+export interface EditorSidePanel {
+  /** Unique among your side panels. */
+  id: string;
+  /** On the button, and above the panel unless `title` is set. */
+  label: string;
+  /** Beside the button's label (alone on phones), about 16px. */
+  icon?: React.ReactNode;
+  /**
+   * The panel's content, shown inside the editor, so the editor's hooks work
+   * there (`useDesignAgent`, `useCanvasObjects`…). It stays mounted while
+   * closed once it has been opened, so a reply under way carries on.
+   */
+  panel: React.ComponentType<{ onClose: () => void }>;
+  /** Above the panel. Default: `label`. `null` leaves the whole header to your panel (call `onClose` yourself). */
+  title?: React.ReactNode | null;
+  /** Width in pixels beside the canvas. Default 380. */
+  width?: number;
+  /** Height below the canvas on phones, as any CSS length. Default `58dvh`. */
+  phoneHeight?: string;
+  /** Open from the start: always (`true`), or only where it fits beside the canvas (`wide`). Default closed. */
+  defaultOpen?: boolean | 'wide';
+  /** The top-bar button's look. `false` for no button: open it with `editorRef.current.openSidePanel(id)`. */
+  button?: false | {
+    /** Default `outline`. */
+    variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
+    /** Show the label on phones too. Default: only the icon. */
+    labelOnPhones?: boolean;
+    className?: string;
+  };
+  /** Draws your own button instead, in the same place. */
+  renderButton?: (state: { isOpen: boolean; toggle: () => void }) => React.ReactNode;
+  /** `customer`: only while a customer designs on a product; `editor`: never then. Default `all`. */
+  showIn?: 'all' | 'editor' | 'customer';
+}
+
 // Editor Context Types
 export interface EditorState {
   theme: EditorTheme;
@@ -441,6 +489,11 @@ export interface EditorContextValue extends EditorState {
   customTools: EditorCustomTool[];
   /** Tools left out of the toolbar, by id (`EditorLayout`'s `hideTools`). */
   hiddenTools: string[];
+  /** Your own docked panels (`EditorLayout`'s `sidePanels`) that apply now. */
+  sidePanels: EditorSidePanel[];
+  /** The open one's id, or null. */
+  openSidePanelId: string | null;
+  setOpenSidePanel: (id: string | null) => void;
   /** Touch selection settings, every field filled in. */
   touchSelection: Required<TouchSelectionOptions>;
   /** "Select more" on touch screens: each tap adds or removes an item. */

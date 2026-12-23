@@ -7,6 +7,8 @@ import { useCanvasObjects } from '@sabi-canvas/contexts/CanvasObjectsContext';
 import { useEditor } from '@sabi-canvas/contexts/EditorContext';
 import { usePixabayGraphics, PixabayHit } from '@sabi-canvas/hooks/usePixabayGraphics';
 import { useDebounce } from '@sabi-canvas/hooks/use-debounce';
+import { useSabiCanvasConfig } from '@sabi-canvas/contexts/SabiCanvasConfigContext';
+import { keepPicture } from '@sabi-canvas/lib/keepPicture';
 
 interface GraphicsGridProps {
   onClose: () => void;
@@ -18,6 +20,7 @@ export const GraphicsGrid: React.FC<GraphicsGridProps> = ({ onClose }) => {
   const [displayCount, setDisplayCount] = useState(6);
   const debouncedQuery = useDebounce(query, 500);
   const { addImage } = useCanvasObjects();
+  const { uploadImageFile } = useSabiCanvasConfig();
   const observer = useRef<IntersectionObserver | null>(null);
 
   // Update global state when local query changes
@@ -59,8 +62,10 @@ export const GraphicsGrid: React.FC<GraphicsGridProps> = ({ onClose }) => {
     [isFetching, isFetchingNextPage, hasNextPage, fetchNextPage, displayCount, allGraphics.length]
   );
 
-  const handleGraphicClick = (e: React.MouseEvent, hit: PixabayHit) => {
+  const [addingId, setAddingId] = useState<number | null>(null);
+  const handleGraphicClick = async (e: React.MouseEvent, hit: PixabayHit) => {
     e.stopPropagation();
+    if (addingId !== null) return;
 
     const maxSize = 800;
     let width = hit.imageWidth;
@@ -72,7 +77,11 @@ export const GraphicsGrid: React.FC<GraphicsGridProps> = ({ onClose }) => {
       height = Math.round(height * ratio);
     }
 
-    addImage(hit.largeImageURL, undefined, { width, height });
+    // The design keeps its own copy where the host stores files: these links stop working after a day
+    setAddingId(hit.id);
+    const src = await keepPicture(hit.largeImageURL, uploadImageFile);
+    setAddingId(null);
+    addImage(src, undefined, { width, height });
 
     setTimeout(() => {
       onClose();
@@ -121,6 +130,13 @@ export const GraphicsGrid: React.FC<GraphicsGridProps> = ({ onClose }) => {
                     height={150}
                     className="w-full h-full object-contain p-2 transition-transform duration-300 group-hover:scale-110"
                   />
+
+                  {addingId === hit.id && (
+                    <span className="absolute inset-0 z-10 flex items-center justify-center bg-background/60">
+                      <Loader2 className="h-5 w-5 animate-spin text-foreground" />
+                      <span className="sr-only">Adding</span>
+                    </span>
+                  )}
 
                   {/* Hover Overlay */}
                   <div className="absolute inset-x-0 bottom-0 top-1/2 bg-linear-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col justify-end p-2 pointer-events-none">

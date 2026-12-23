@@ -50,6 +50,7 @@ export const AppBar: React.FC<AppBarProps> = ({
   saveActionContext,
   downloadButton,
   centerContent,
+  end,
   className,
   hideTitle = false,
   onThemeToggle,
@@ -233,6 +234,9 @@ export const AppBar: React.FC<AppBarProps> = ({
             <TooltipContent>Redo (⌘⇧Z)</TooltipContent>
           </Tooltip>
         </div>
+
+        {/* The host's own buttons, e.g. its assistant */}
+        {end}
 
         {/* Action Rendering Logic */}
         {!isMobile ? (

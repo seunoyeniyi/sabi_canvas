@@ -17,15 +17,18 @@ import { EditorDrawer } from './EditorDrawer';
 import { DesktopToolbar } from './DesktopToolbar';
 import { PropertyPanel } from './PropertyPanel';
 import { EffectsPanel } from './EffectsPanel';
+import { SidePanelButtons, SidePanels } from './SidePanel';
 import { CanvasContainer } from './CanvasContainer';
 import { DownloadDialog } from './DownloadDialog';
 import { TemplateLockedDialog, useTemplateLockedDialog } from './shared/TemplateLockedDialog';
 import { cn } from '@sabi-canvas/lib/utils';
 import { AppBarAction } from '@sabi-canvas/types/editor';
-import type { AppBarSaveAction, DownloadButtonOptions, EditorApi, EditorCustomTool, ExportedPage, ExportPagesOptions, SaveActionContext, TouchSelectionOptions } from '@sabi-canvas/types/editor';
+import type { AppBarSaveAction, DownloadButtonOptions, EditorApi, EditorCustomTool, EditorSidePanel, ExportedPage, ExportPagesOptions, SaveActionContext, TouchSelectionOptions } from '@sabi-canvas/types/editor';
 import { renderStageArea } from '@sabi-canvas/hooks/useCanvasExport';
 import { customerObjects, MOCKUP_PICTURE_NAME, printAreaOf } from '@sabi-canvas/lib/printOnDemand';
 import { composeRealisticMockup, MOCKUP_LIGHTING_NAME } from '@sabi-canvas/lib/mockupRealism';
+import { DesignAgentContext } from '@sabi-canvas/agent/DesignAgentContext';
+import { useCreateDesignAgent } from '@sabi-canvas/agent/useCreateDesignAgent';
 import { useKeyboardShortcuts } from '@sabi-canvas/hooks/useKeyboardShortcuts';
 import { useAutoSave } from '@sabi-canvas/hooks/useAutoSave';
 import { getLastProjectId, getProject, setLastProjectId } from '@sabi-canvas/hooks/useProjectManager';
@@ -188,6 +191,19 @@ export interface EditorLayoutProps {
    */
   appBarStart?: React.ReactNode;
   /**
+   * Your own content in the top bar, just before the save action and
+   * Download, e.g. a button of your own. For a button that opens a panel
+   * beside the canvas, use `sidePanels`.
+   */
+  appBarEnd?: React.ReactNode;
+  /**
+   * Your own panels docked beside the canvas, each with its own button in the
+   * top bar, e.g. a chat with your AI assistant (`useDesignAgent` inside it
+   * reads and changes the design). Make the list once (a constant or
+   * `useMemo`). See `EditorSidePanel`.
+   */
+  sidePanels?: EditorSidePanel[];
+  /**
    * Height of the tool panel sheet (Text, Shapes, Uploads and the like) on
    * phones and tablets, as any CSS length. Defaults to `85dvh`.
    */
@@ -228,7 +244,7 @@ async function waitForPictures(stage: Konva.Stage, expected: number, timeoutMs =
   }
 }
 
-const EditorLayoutContent: React.FC<EditorLayoutProps> = ({ children, className, enableJsonDevTools = false, templateId, isBlank, hideTitle, projectId: externalProjectId, initialProject, projectTitleOverride, onSave, externalProjects, isLoadingProjects, onDeleteProject, onRefreshProjects, onSelectProject, onNewProject: onHostNewProject, onThemeToggle, logo, drawerTitle, saveAction, customerMode = false, hideDownload = false, downloadButton, hideMockupToggle = false, warnOnTabClose = 'unsaved', hideMenu = false, editorRef, appBarCenter, appBarStart, mobileToolPanelHeight }) => {
+const EditorLayoutContent: React.FC<EditorLayoutProps> = ({ children, className, enableJsonDevTools = false, templateId, isBlank, hideTitle, projectId: externalProjectId, initialProject, projectTitleOverride, onSave, externalProjects, isLoadingProjects, onDeleteProject, onRefreshProjects, onSelectProject, onNewProject: onHostNewProject, onThemeToggle, logo, drawerTitle, saveAction, customerMode = false, hideDownload = false, downloadButton, hideMockupToggle = false, warnOnTabClose = 'unsaved', hideMenu = false, editorRef, appBarCenter, appBarStart, appBarEnd, mobileToolPanelHeight }) => {
   useKeyboardShortcuts();
 
   const {
@@ -249,6 +265,8 @@ const EditorLayoutContent: React.FC<EditorLayoutProps> = ({ children, className,
     isMockupEnabled,
     toggleMockupEnabled,
     setMockupEnabled,
+    openSidePanelId,
+    setOpenSidePanel,
   } = useEditor();
 
   const {
@@ -566,10 +584,12 @@ const EditorLayoutContent: React.FC<EditorLayoutProps> = ({ children, className,
     }
   }, [canvasSize, getStage, isMockupEnabled, setActivePage]);
 
+  const agent = useCreateDesignAgent({ exportPages, onChange: noteInteraction });
+
   useImperativeHandle(
     editorRef,
-    () => ({ snapshot, exportPages, replaceMockupPicture, replaceMockup, saveState, markSaved }),
-    [snapshot, exportPages, replaceMockupPicture, replaceMockup, saveState, markSaved],
+    () => ({ snapshot, exportPages, replaceMockupPicture, replaceMockup, saveState, markSaved, agent, openSidePanel: setOpenSidePanel }),
+    [snapshot, exportPages, replaceMockupPicture, replaceMockup, saveState, markSaved, agent, setOpenSidePanel],
   );
 
   // Closing or reloading the tab with work that would be lost: the browser asks first
@@ -884,6 +904,7 @@ const EditorLayoutContent: React.FC<EditorLayoutProps> = ({ children, className,
   ];
 
   return (
+    <DesignAgentContext.Provider value={agent}>
     <div
       className={cn('flex flex-col h-dvh w-full overflow-hidden bg-background', className)}
       // Changes count from the user's first touch, click or key press (panels
@@ -907,12 +928,14 @@ const EditorLayoutContent: React.FC<EditorLayoutProps> = ({ children, className,
         downloadButton={downloadButton}
         centerContent={appBarCenterContent ?? appBarCenter}
         start={appBarStart}
+        end={<><SidePanelButtons />{appBarEnd}</>}
         hideTitle={hideTitle}
         onThemeToggle={onThemeToggle}
       />
 
-      {/* Main Content Area */}
-      <div className="flex flex-1 overflow-hidden">
+      {/* Main Content Area, with the host's own panel beside it (below it on phones) */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
+      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {/* Left Drawer (Desktop: persistent mini/expanded). Not while a
             customer designs a product: other projects don't belong there. */}
         {!customerMode && !hideMenu && <EditorDrawer
@@ -981,9 +1004,11 @@ const EditorLayoutContent: React.FC<EditorLayoutProps> = ({ children, className,
           onClose={toggleEffectsPanel}
         />
       </div>
+        <SidePanels />
+      </div>
 
-      {/* Bottom Editor Toolbar (Mobile only) */}
-      <BottomToolbar panelHeight={mobileToolPanelHeight} />
+      {/* Bottom Editor Toolbar (Mobile only). An open side panel takes its place */}
+      {!openSidePanelId && <BottomToolbar panelHeight={mobileToolPanelHeight} />}
 
       <input
         ref={jsonImportInputRef}
@@ -1009,6 +1034,7 @@ const EditorLayoutContent: React.FC<EditorLayoutProps> = ({ children, className,
         stageRef={stageRef.current}
       />
     </div>
+    </DesignAgentContext.Provider>
   );
 };
 
@@ -1033,6 +1059,7 @@ export const EditorLayout: React.FC<EditorLayoutProps> = ({ config, ...props }) 
           touchSelection={props.touchSelection}
           customTools={props.customTools}
           hideTools={props.hideTools}
+          sidePanels={props.sidePanels}
         >
           <CanvasObjectsProvider>
             <CustomFontsProvider>

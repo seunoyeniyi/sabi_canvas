@@ -10,6 +10,7 @@ import { EditorCanvas, EditorCanvasHandle } from './canvas/EditorCanvas';
 import { CursorModeToggle } from './canvas/CursorModeToggle';
 import { PageNavigation } from './canvas/PageNavigation';
 import { useCanvasObjects } from '@sabi-canvas/contexts/CanvasObjectsContext';
+import { useEditor } from '@sabi-canvas/contexts/EditorContext';
 import { useIsMobile } from '@sabi-canvas/hooks/use-mobile';
 
 interface ExtendedCanvasContainerProps extends CanvasContainerProps {
@@ -35,6 +36,7 @@ export const CanvasContainer: React.FC<ExtendedCanvasContainerProps> = ({
   const stageRefForwarderCalled = useRef(false);
   const { activePage, updatePageViewState, selectedIds } = useCanvasObjects();
   const isMobile = useIsMobile();
+  const { openSidePanelId } = useEditor();
   const hasSelection = selectedIds && selectedIds.length > 0;
 
   // Sync mode with external interactionMode prop
@@ -91,7 +93,7 @@ export const CanvasContainer: React.FC<ExtendedCanvasContainerProps> = ({
     )}>
       {/* Bottom controls live in a reserved strip so they do not block canvas handles */}
       <div className={cn("absolute inset-x-0 bottom-0 z-20 pointer-events-none", isMobile ? "h-32" : "h-20")}>
-        <div className={cn("absolute left-1/2 -translate-x-1/2 pointer-events-auto", isMobile ? "bottom-20" : "bottom-4")}>
+        <div className={cn("absolute left-1/2 -translate-x-1/2 pointer-events-auto", isMobile && !openSidePanelId ? "bottom-20" : isMobile ? "bottom-2" : "bottom-4")}>
           <PageNavigation />
         </div>
       </div>

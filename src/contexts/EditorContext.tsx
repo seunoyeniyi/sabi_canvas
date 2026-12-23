@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { createContext, useContext, useState, useCallback, useMemo, useRef } from 'react';
-import { EditorContextValue, EditorCustomTool, EditorMode, EditorState, EditorTheme, InlineTextSelectionState, InteractionMode, SidebarPanelId, TouchSelectionOptions } from '@sabi-canvas/types/editor';
+import { BREAKPOINTS, EditorContextValue, EditorCustomTool, EditorMode, EditorSidePanel, EditorState, EditorTheme, InlineTextSelectionState, InteractionMode, SidebarPanelId, TouchSelectionOptions } from '@sabi-canvas/types/editor';
 
 // Default to Instagram Post size (1080x1080)
 const defaultState: EditorState = {
@@ -51,10 +51,13 @@ export interface EditorProviderProps {
   customTools?: EditorCustomTool[];
   /** Built-in or custom tools to leave out, by id. */
   hideTools?: string[];
+  /** Your own docked panels. See `EditorSidePanel`. */
+  sidePanels?: EditorSidePanel[];
 }
 
 const NO_TOOLS: EditorCustomTool[] = [];
 const NO_IDS: string[] = [];
+const NO_PANELS: EditorSidePanel[] = [];
 
 export const EditorProvider: React.FC<EditorProviderProps> = ({
   children,
@@ -63,6 +66,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
   touchSelection: touchSelectionOptions,
   customTools = NO_TOOLS,
   hideTools = NO_IDS,
+  sidePanels: allSidePanels = NO_PANELS,
 }) => {
   // A list written inline changes every render; the same ids keep the same list
   const hiddenKey = hideTools.join('|');
@@ -79,6 +83,16 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     ...initialState,
     ...(customerMode ? { isMockupEnabled: true, editorMode: 'customer' as const } : {}),
   });
+  const isCustomerView = state.isMockupEnabled && state.editorMode === 'customer';
+  const sidePanels = useMemo(
+    () => allSidePanels.filter(({ showIn = 'all' }) => showIn === 'all' || (showIn === 'customer') === isCustomerView),
+    [allSidePanels, isCustomerView],
+  );
+  const [wantedSidePanel, setOpenSidePanel] = useState<string | null>(() => {
+    const isWide = typeof window !== 'undefined' && window.matchMedia(`(min-width: ${BREAKPOINTS.lg}px)`).matches;
+    return allSidePanels.find(({ defaultOpen }) => defaultOpen === true || (defaultOpen === 'wide' && isWide))?.id ?? null;
+  });
+  const openSidePanelId = sidePanels.some((panel) => panel.id === wantedSidePanel) ? wantedSidePanel : null;
   // Read by the setters below, which never change identity
   const customerModeRef = useRef(customerMode);
   customerModeRef.current = customerMode;
@@ -287,6 +301,9 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     ...state,
     customTools,
     hiddenTools,
+    sidePanels,
+    openSidePanelId,
+    setOpenSidePanel,
     touchSelection,
     isSelectMoreMode: isSelectMoreMode && touchSelection.selectMore,
     setSelectMoreMode,
@@ -332,7 +349,7 @@ export const EditorProvider: React.FC<EditorProviderProps> = ({
     cropApply,
     cropReset,
     cropCancel,
-  }), [state, customTools, hiddenTools, touchSelection, isSelectMoreMode, setTheme, toggleDrawer, closeDrawer, togglePropertyPanel, toggleEffectsPanel, setActiveTool, setActiveNavItem, setZoom, setInteractionMode, setActiveSidebarPanel, toggleSidebarPanel, setActiveToolPanel, toggleToolPanel, setCanvasSize, startTextEdit, stopTextEdit, startShapeTextEdit, stopShapeTextEdit, startTableCellEdit, stopTableCellEdit, setSelectedTableCells, setIsCropMode, setLastGraphicsSearch, setLastIconsSearch, setLastPhotosSearch, setLastBackgroundPhotosSearch, setLastElementsCategory, setInlineTextSelectionState, registerApplyInlineStyleFn, applyInlineTextStyle, setDrawTool, setDrawColor, setDrawSize, setDrawTension, setReplacingImageId, setEditorMode, toggleMockupEnabled, setMockupEnabled, registerCropActions, cropApply, cropReset, cropCancel]);
+  }), [state, customTools, hiddenTools, sidePanels, openSidePanelId, touchSelection, isSelectMoreMode, setTheme, toggleDrawer, closeDrawer, togglePropertyPanel, toggleEffectsPanel, setActiveTool, setActiveNavItem, setZoom, setInteractionMode, setActiveSidebarPanel, toggleSidebarPanel, setActiveToolPanel, toggleToolPanel, setCanvasSize, startTextEdit, stopTextEdit, startShapeTextEdit, stopShapeTextEdit, startTableCellEdit, stopTableCellEdit, setSelectedTableCells, setIsCropMode, setLastGraphicsSearch, setLastIconsSearch, setLastPhotosSearch, setLastBackgroundPhotosSearch, setLastElementsCategory, setInlineTextSelectionState, registerApplyInlineStyleFn, applyInlineTextStyle, setDrawTool, setDrawColor, setDrawSize, setDrawTension, setReplacingImageId, setEditorMode, toggleMockupEnabled, setMockupEnabled, registerCropActions, cropApply, cropReset, cropCancel]);
 
   return (
     <EditorContext.Provider value={value}>

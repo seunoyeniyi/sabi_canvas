@@ -6,6 +6,7 @@ import { getFontFallbackStack } from '@sabi-canvas/lib/fontLoader';
 import { layoutRichText, drawRichText } from '@sabi-canvas/lib/richText';
 import { useFontLoadVersion } from '@sabi-canvas/hooks/useFontLoadVersion';
 import { getShadowProps } from '@sabi-canvas/lib/shadow';
+import { shapeFillProps } from '@sabi-canvas/lib/gradient';
 import {
   CanvasObject,
   RectangleObject,
@@ -322,7 +323,7 @@ export const CanvasShape: React.FC<CanvasShapeProps> = ({
           <Rect
             width={rect.width}
             height={rect.height}
-            fill={rect.fill}
+            {...shapeFillProps(rect, { x: 0, y: 0, width: rect.width, height: rect.height })}
             stroke={rect.stroke}
             strokeWidth={rect.strokeWidth}
             cornerRadius={rect.cornerRadius}
@@ -346,7 +347,7 @@ export const CanvasShape: React.FC<CanvasShapeProps> = ({
         >
           <Circle
             radius={radius}
-            fill={circle.fill}
+            {...shapeFillProps(circle, { x: -radius, y: -radius, width: radius * 2, height: radius * 2 })}
             stroke={circle.stroke}
             strokeWidth={circle.strokeWidth}
             perfectDrawEnabled={false}
@@ -369,7 +370,7 @@ export const CanvasShape: React.FC<CanvasShapeProps> = ({
           <Ellipse
             radiusX={ellipse.radiusX}
             radiusY={ellipse.radiusY}
-            fill={ellipse.fill}
+            {...shapeFillProps(ellipse, { x: -ellipse.radiusX, y: -ellipse.radiusY, width: ellipse.radiusX * 2, height: ellipse.radiusY * 2 })}
             stroke={ellipse.stroke}
             strokeWidth={ellipse.strokeWidth}
             perfectDrawEnabled={false}
@@ -392,7 +393,7 @@ export const CanvasShape: React.FC<CanvasShapeProps> = ({
           <RegularPolygon
             sides={3}
             radius={Math.min(triangle.width, triangle.height) / 2}
-            fill={triangle.fill}
+            {...shapeFillProps(triangle, { x: -triangle.width / 2, y: -triangle.height / 2, width: triangle.width, height: triangle.height })}
             stroke={triangle.stroke}
             strokeWidth={triangle.strokeWidth}
             perfectDrawEnabled={false}
@@ -415,7 +416,7 @@ export const CanvasShape: React.FC<CanvasShapeProps> = ({
           <RegularPolygon
             sides={polygon.sides}
             radius={Math.min(polygon.width, polygon.height) / 2}
-            fill={polygon.fill}
+            {...shapeFillProps(polygon, { x: -polygon.width / 2, y: -polygon.height / 2, width: polygon.width, height: polygon.height })}
             stroke={polygon.stroke}
             strokeWidth={polygon.strokeWidth}
             perfectDrawEnabled={false}
@@ -439,7 +440,7 @@ export const CanvasShape: React.FC<CanvasShapeProps> = ({
             numPoints={star.numPoints}
             innerRadius={star.innerRadius}
             outerRadius={star.outerRadius}
-            fill={star.fill}
+            {...shapeFillProps(star, { x: -star.width / 2, y: -star.height / 2, width: star.width, height: star.height })}
             stroke={star.stroke}
             strokeWidth={star.strokeWidth}
             perfectDrawEnabled={false}
@@ -495,7 +496,7 @@ export const CanvasShape: React.FC<CanvasShapeProps> = ({
             data={path.data}
             scaleX={pathScaleX}
             scaleY={pathScaleY}
-            fill={path.fill}
+            {...shapeFillProps(path, { x: 0, y: 0, width: path.pathWidth ?? path.width, height: path.pathHeight ?? path.height })}
             stroke={path.stroke}
             strokeWidth={path.strokeWidth}
             // The outline keeps its width however the path is stretched (older
