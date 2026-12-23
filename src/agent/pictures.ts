@@ -27,6 +27,9 @@ export const otherAddressesOf = (src: string): string[] => others.get(src) ?? []
 const proxied = (config: SabiCanvasConfig, url: string | undefined, path: string) =>
   url || (config.proxy?.baseUrl ? `${config.proxy.baseUrl.replace(/\/$/, '')}/${path}` : undefined);
 
+/** Fewer pictures than this of the shape asked for is no choice. */
+const FEW = 4;
+
 const shapeOf = ({ width, height }: { width: number; height: number }) => {
   const ratio = width / height;
   return ratio > 1.15 ? 'landscape' : ratio < 0.87 ? 'portrait' : 'square';
@@ -39,10 +42,11 @@ async function plainer<T>(query: string, search: (words: string) => Promise<T[]>
   return found.length || words.length < 3 ? found : search(words.slice(0, 2).join(' '));
 }
 
-async function fromUnsplash(config: SabiCanvasConfig, query: string): Promise<FoundPicture[]> {
+async function fromUnsplash(config: SabiCanvasConfig, query: string, shape?: string): Promise<FoundPicture[]> {
   const proxyUrl = proxied(config, config.proxy?.unsplashUrl, 'unsplash/photos');
   if (!proxyUrl && !config.unsplashAccessKey) return [];
-  const params = { query, per_page: 20, page: 1 };
+  const orientation = shape === 'square' ? 'squarish' : shape;
+  const params = { query, per_page: 20, page: 1, ...(orientation ? { orientation } : {}) };
   const { data } = proxyUrl
     ? await axios.get(proxyUrl, { params })
     : await axios.get('https://api.unsplash.com/search/photos', { params: { ...params, client_id: config.unsplashAccessKey } });
@@ -76,20 +80,27 @@ const hasPixabay = (config: SabiCanvasConfig) => !!(config.proxy?.baseUrl || con
 /** Photos from Unsplash, or from Pixabay when that isn't set up, fails or has none. Null when the host has neither. */
 export async function searchPhotos(config: SabiCanvasConfig, query: string, shape: string | undefined, limit: number): Promise<FoundPicture[] | null> {
   if (!hasUnsplash(config) && !hasPixabay(config)) return null;
+  const pixabay = (from: SabiCanvasConfig, words: string, asked?: string) => {
+    const orientation = asked === 'portrait' ? 'vertical' : asked === 'landscape' ? 'horizontal' : undefined;
+    return fromPixabay(from, words, { image_type: 'photo', ...(orientation ? { orientation } : {}) });
+  };
   let photos: FoundPicture[] = [];
   let failure: unknown;
-  for (const source of [fromUnsplash, (from: SabiCanvasConfig, words: string) => fromPixabay(from, words, { image_type: 'photo' })]) {
+  for (const source of [fromUnsplash, pixabay]) {
     try {
-      photos = await plainer(query, (words) => source(config, words));
+      photos = await plainer(query, (words) => source(config, words, shape));
+      // Too few of that shape to choose from: add the other shapes, which are listed after them
+      if (shape && photos.length < FEW) photos = [...photos, ...await plainer(query, (words) => source(config, words))];
       if (photos.length) break;
     } catch (error) {
       failure = error;
     }
   }
   if (!photos.length && failure) throw failure;
-  const wanted = shape ? photos.filter((photo) => shapeOf(photo) === shape) : photos;
+  const found = [...new Map(photos.map((photo) => [photo.src, photo])).values()];
+  const wanted = shape ? found.filter((photo) => shapeOf(photo) === shape) : found;
   // A few of the right shape beat many of the wrong one, but one or two is no choice
-  return (wanted.length >= 4 ? wanted : photos).slice(0, limit);
+  return (wanted.length >= FEW ? wanted : [...wanted, ...found.filter((photo) => !wanted.includes(photo))]).slice(0, limit);
 }
 
 /** Null when the host has no illustration source. */

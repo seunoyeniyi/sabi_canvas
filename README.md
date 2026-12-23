@@ -149,8 +149,8 @@ You can build these 5 simple endpoints in any backend language or framework (Nod
 
 | Endpoint | Method | Query / Body | Expected Response |
 |---|---|---|---|
-| `/unsplash/photos` | `GET` | `?query=...&page=1&per_page=20` | JSON array of Unsplash image objects (`[{ urls: { small, regular } }]`) |
-| `/pixabay` | `GET` | `?q=...&page=1&per_page=20&image_type=illustration` | JSON `{ hits: [{ webformatURL, largeImageURL }], totalHits }` |
+| `/unsplash/photos` | `GET` | `?query=...&page=1&per_page=20&orientation=portrait` (`orientation` is optional: `portrait`, `landscape` or `squarish`) | JSON array of Unsplash image objects (`[{ urls: { small, regular } }]`) |
+| `/pixabay` | `GET` | `?q=...&page=1&per_page=20&image_type=illustration&orientation=vertical` (`orientation` is optional: `vertical` or `horizontal`) | JSON `{ hits: [{ webformatURL, largeImageURL }], totalHits }` |
 | `/google-fonts` | `GET` | `?sort=popularity` | JSON `{ items: [{ family, category, variants }] }` |
 | `/remove-background` | `POST` | `{ image: "https://... or base64" }` | JSON `{ resultUrl: "https://..." }` |
 | `/ai/generate-text` | `POST` | `{ prompt, provider?, model? }` | JSON `{ text: "Generated copy...", provider?, model? }` |
