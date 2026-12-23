@@ -3,7 +3,8 @@ import { ensureFontFamiliesReady } from '@sabi-canvas/lib/fontLoader';
 import { loadIcon, searchIcons, type LoadedIcon } from '@sabi-canvas/lib/icons';
 import { keepPicture } from '@sabi-canvas/lib/keepPicture';
 import { loadPictureSize } from '@sabi-canvas/lib/printOnDemand';
-import type { SabiCanvasConfig } from '@sabi-canvas/contexts/SabiCanvasConfigContext';
+import { cutOut, type CutOut, type RemovalConfig } from '@sabi-canvas/lib/removeBackground';
+import { isSvgSrc } from '@sabi-canvas/lib/svgColorUtils';
 import type { CanvasObject } from '@sabi-canvas/types/canvas-objects';
 import { fontsOn } from './describe';
 import { otherAddressesOf } from './pictures';
@@ -13,6 +14,8 @@ import type { ChangeDesignInput } from './types';
 export interface DesignAssets {
   /** Each asked-for picture's own size, and the address to keep in the design. Null when it can't be opened. */
   pictures: Map<string, { width: number; height: number; src: string } | null>;
+  /** Pictures without their background, by the address kept in the design. Null when it couldn't be taken out. */
+  cutouts: Map<string, CutOut | null>;
   icons: Map<string, LoadedIcon | null>;
   /** The font each asked-for name stands for. Null when there's no such font. */
   fonts: Map<string, string | null>;
@@ -22,6 +25,8 @@ export interface DesignAssets {
 
 const PICTURE_TIMEOUT_MS = 15_000;
 const FONT_TIMEOUT_MS = 8_000;
+/** The remover's first answer for a picture takes several seconds. What comes later is kept, for when it's asked again. */
+const CUT_TIMEOUT_MS = 40_000;
 
 const within = <T>(work: Promise<T>, ms: number, otherwise: T) =>
   Promise.race([work, new Promise<T>((resolve) => { setTimeout(() => resolve(otherwise), ms); })]);
@@ -31,11 +36,12 @@ const isPicture = (src: string) => /^(https?:\/\/|data:image\/|blob:|\/)/i.test(
 export async function loadAssets(
   input: ChangeDesignInput,
   objects: CanvasObject[],
-  uploadImageFile?: SabiCanvasConfig['uploadImageFile'],
+  config: RemovalConfig = {},
 ): Promise<DesignAssets> {
   const items = input.items ?? [];
-  const assets: DesignAssets = { pictures: new Map(), icons: new Map(), fonts: new Map(), similarIcons: new Map() };
+  const assets: DesignAssets = { pictures: new Map(), cutouts: new Map(), icons: new Map(), fonts: new Map(), similarIcons: new Map() };
 
+  const { uploadImageFile } = config;
   const sources = new Set<string>();
   if (input.background?.image) sources.add(input.background.image);
   items.forEach((item) => item.src && sources.add(item.src));
@@ -76,5 +82,13 @@ export async function loadAssets(
       { timeoutMs: FONT_TIMEOUT_MS, concurrency: 6 },
     ),
   ]);
+
+  const cuts = new Set(items.filter((item) => item.cutout === true).map((item) => {
+    const placed = objects.find((object) => object.id === (item.id ?? item.copyOf));
+    return item.src ? assets.pictures.get(item.src)?.src : placed?.type === 'image' ? placed.src : undefined;
+  }).filter((src): src is string => !!src && !isSvgSrc(src)));
+  await Promise.all([...cuts].map(async (src) => {
+    assets.cutouts.set(src, await within(cutOut(src, config).catch(() => null), CUT_TIMEOUT_MS, null));
+  }));
   return assets;
 }

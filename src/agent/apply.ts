@@ -1,6 +1,7 @@
 import { formatColor, isSameColor, parseCssColor } from '@sabi-canvas/lib/color';
 import { DEFAULT_FONT_FAMILY } from '@sabi-canvas/lib/fontCatalog';
 import { coverCrop } from '@sabi-canvas/lib/printOnDemand';
+import type { CutOut } from '@sabi-canvas/lib/removeBackground';
 import { isSvgSrc } from '@sabi-canvas/lib/svgColorUtils';
 import { withFreshIds } from '@sabi-canvas/lib/templates/placeTemplate';
 import {
@@ -122,12 +123,17 @@ function cropFor(image: ImageObject, box: { width: number; height: number }, foc
   };
 }
 
-/** The largest box of the picture's own shape inside the asked-for one, in its middle. */
-function containedIn(box: Box, natural: { width: number; height: number }): Box {
+/**
+ * The largest box of the picture's own shape inside the asked-for one: in its
+ * middle, or against the side where the subject is cut off (`cutAt`), so a
+ * person cut at the waist still stands on the bottom of the box.
+ */
+function containedIn(box: Box, natural: { width: number; height: number }, cutAt: CutOut['cutAt'] = []): Box {
   const scale = Math.min(box.width / natural.width, box.height / natural.height);
   const width = natural.width * scale;
   const height = natural.height * scale;
-  return { x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height };
+  const along = (start: 'left' | 'top', end: 'right' | 'bottom') => (cutAt.includes(end) ? 1 : cutAt.includes(start) ? 0 : 0.5);
+  return { x: box.x + (box.width - width) * along('left', 'right'), y: box.y + (box.height - height) * along('top', 'bottom'), width, height };
 }
 
 /** How far down a text item can grow before it meets something, on the page. */
@@ -214,6 +220,27 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
   };
 
   /** Everything about an item but where it sits. */
+  /**
+   * A picture with its background taken out or put back, as asked. What's left keeps its shape, so the box it needs
+   * is `shape` inside the one that was asked for.
+   */
+  const cutAway = (image: ImageObject, props: DesignItemInput): { image: ImageObject; cut?: CutOut } => {
+    if (props.cutout === false && image.removedBgSrc) {
+      const whole = { ...image, removedBgSrc: undefined, cropX: undefined, cropY: undefined, cropWidth: undefined, cropHeight: undefined };
+      return { image: { ...whole, ...cropFor(whole, { width: image.width, height: image.height }, props.focus) } };
+    }
+    if (props.cutout !== true) return { image };
+    const called = image.name || props.name ? `"${image.name || props.name}"` : 'the picture';
+    const cut = assets.cutouts.get(image.src);
+    if (!cut) {
+      if (!isSvgSrc(image.src)) notes.push(`The background of ${called} couldn't be taken out, so the whole picture shows. Let it fill an area, give it a mask, or use another picture.`);
+      return { image };
+    }
+    if (cut.cutAt.length) notes.push(`${called[0].toUpperCase()}${called.slice(1)} is cut off by its photo at the ${cut.cutAt.join(' and ')}: keep that side on the page's edge or tucked behind a panel, or it looks like it floats.`);
+    const { x, y, width, height } = cut.subject;
+    return { cut, image: { ...image, removedBgSrc: cut.src === image.src ? undefined : cut.src, cropX: x, cropY: y, cropWidth: width, cropHeight: height } };
+  };
+
   const styled = (object: CanvasObject, props: DesignItemInput): CanvasObject => {
     const map = objectMapOf(objects);
     const scale = pageScaleOf(object, map);
@@ -276,10 +303,10 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
           cropX: undefined, cropY: undefined, cropWidth: undefined, cropHeight: undefined,
         });
         Object.assign(image, cropFor(image, { width: image.width, height: image.height }, props.focus));
-      } else if (given(props.focus) && props.fit !== 'contain') {
+      } else if (given(props.focus) && props.fit !== 'contain' && !given(props.cutout) && !image.removedBgSrc) {
         Object.assign(image, cropFor(image, { width: image.width, height: image.height }, props.focus));
       }
-      if (props.fit === 'contain') Object.assign(image, { cropX: undefined, cropY: undefined, cropWidth: undefined, cropHeight: undefined });
+      if (props.fit === 'contain' && !props.cutout && !image.removedBgSrc) Object.assign(image, { cropX: undefined, cropY: undefined, cropWidth: undefined, cropHeight: undefined });
       if (given(props.mask) && MASKS.has(props.mask)) image.maskShape = props.mask;
       if (given(props.cornerRadius)) image.cornerRadius = Math.max(0, props.cornerRadius / scale);
       if (given(props.flip)) image.flipX = props.flip;
@@ -461,13 +488,13 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
 
   /** Says so when a picture's box hides much of it (right for a photo, wrong for a logo), or stretches it until it blurs. */
   function notePicture(id: string, props: DesignItemInput) {
-    if (!(props.src || props.fit || given(props.width) || given(props.height))) return;
+    if (props.cutout || !(props.src || props.fit || given(props.width) || given(props.height))) return;
     const image = objects.find((item) => item.id === id);
     if (image?.type !== 'image' || !image.naturalWidth || !image.naturalHeight || isSvgSrc(image.src)) return;
     const called = image.name ? `"${image.name}"` : id;
     const enlarged = pageBoxOf(image, objectMapOf(objects)).width / (image.cropWidth || image.naturalWidth);
     if (enlarged > 2) notes.push(`The picture ${called} is only ${image.naturalWidth}x${image.naturalHeight}, shown ${round(enlarged, 1)} times larger, so it looks blurry. Use a larger picture, or show it smaller. If it's a logo, it belongs small in a corner, never as a photo.`);
-    if (props.fit || !image.cropWidth || !image.cropHeight) return;
+    if (props.fit || image.removedBgSrc || !image.cropWidth || !image.cropHeight) return;
     const shown = (image.cropWidth * image.cropHeight) / (image.naturalWidth * image.naturalHeight);
     if (shown < 0.75) notes.push(`Only ${Math.round(shown * 100)}% of the picture ${called} shows in its box (its own size is ${image.naturalWidth}x${image.naturalHeight}). If it's a logo or a cut-out, use fit: "contain".`);
   }
@@ -596,13 +623,17 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
         const replacement = createItem({ ...update, ...box, type: 'icon', color: update.color ?? (object.type === 'path' ? object.fill : undefined) });
         put(placedAt({ ...replacement, id: object.id, parentId: object.parentId, name: object.name }, { ...box, rotation: before.rotation }, objectMapOf(objects)));
       } else {
-        const next = styled(object, update);
-        const whole = next.type === 'image' && update.fit === 'contain' && next.naturalWidth && next.naturalHeight
-          ? containedIn(
-            { x: update.x ?? before.x, y: update.y ?? before.y, width: update.width ?? before.width, height: update.height ?? before.height },
-            { width: next.naturalWidth, height: next.naturalHeight },
-          )
+        const restyled = styled(object, update);
+        const { image, cut } = restyled.type === 'image' ? cutAway(restyled, update) : { image: undefined, cut: undefined };
+        const next = image ?? restyled;
+        // A cut-out is never cropped to a new box, a logo neither
+        const shape = image?.naturalWidth && image.naturalHeight && (cut || update.fit === 'contain' || (image.removedBgSrc && given(update.width) && given(update.height)))
+          ? { width: image.cropWidth || image.naturalWidth, height: image.cropHeight || image.naturalHeight }
           : undefined;
+        const whole = shape && containedIn(
+          { x: update.x ?? before.x, y: update.y ?? before.y, width: update.width ?? before.width, height: update.height ?? before.height },
+          shape, cut?.cutAt,
+        );
         const asked = whole ? { ...update, ...whole } : update;
         put(placed(sized(next, asked, object), asked, before));
         notePicture(object.id, update);
@@ -639,14 +670,16 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
     if (type === 'image') {
       if (!props.src) throw new Refusal('a picture needs its address in src.');
       const natural = picture(props.src);
-      const ratio = natural.width / natural.height;
-      const fit = Math.min((area.width * 0.6) / natural.width, (area.height * 0.6) / natural.height);
-      const width = props.width ?? (props.height ? props.height * ratio : natural.width * fit);
+      const cutting = props.cutout ? cutAway(createImageObject(natural.src, at, natural, natural), props) : undefined;
+      const shape = cutting?.cut?.subject ?? natural;
+      const ratio = shape.width / shape.height;
+      const fit = Math.min((area.width * 0.6) / shape.width, (area.height * 0.6) / shape.height);
+      const width = props.width ?? (props.height ? props.height * ratio : shape.width * fit);
       const height = props.height ?? width / ratio;
-      const image = createImageObject(natural.src, at, { width, height }, { width: natural.width, height: natural.height });
+      const image: ImageObject = { ...(cutting?.image ?? createImageObject(natural.src, at, natural, natural)), width, height };
       const { width: _width, height: _height, src: _src, ...rest } = props;
-      if (props.fit === 'contain' && given(props.width) && given(props.height)) {
-        const whole = containedIn({ x: props.x ?? 0, y: props.y ?? 0, width, height }, natural);
+      if ((props.fit === 'contain' || cutting?.cut) && given(props.width) && given(props.height)) {
+        const whole = containedIn({ x: props.x ?? 0, y: props.y ?? 0, width, height }, shape, cutting?.cut?.cutAt);
         return finish({ ...image, width: whole.width, height: whole.height }, { ...rest, ...(given(props.x) ? { x: whole.x } : {}), ...(given(props.y) ? { y: whole.y } : {}) });
       }
       return finish({ ...image, ...cropFor(image, { width, height }, props.focus) }, rest);

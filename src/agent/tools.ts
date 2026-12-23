@@ -60,6 +60,7 @@ const itemProperties: Record<string, JsonSchema> = {
   src: text('A picture’s address, from find_pictures, the design, or the person. Never made up.'),
   fit: { type: 'string', enum: ['cover', 'contain'], description: 'How a picture fills its box: cover crops it (photos), contain shows all of it (logos, cut-outs).' },
   focus: number('The part of a cropped photo to keep: 0 the top (or left), 50 the middle, 100 the bottom (or right). Tall photos keep near the top unless you say, so heads stay in. Look at the page and move it when a face or the product is cut.'),
+  cutout: flag('Takes the background out of a photo or logo, so only the person or thing is left. It keeps its own shape inside the box, never cropped. False puts the background back. Not for see-through illustrations.'),
   mask: { type: 'string', enum: ['none', 'circle', 'ellipse', 'triangle', 'star', 'hexagon', 'rounded-rect'], description: 'Cuts a picture to a shape.' },
   flip: flag('Mirrors a picture left to right.'),
   icon: text('An Iconify name, e.g. mdi:phone, mdi:whatsapp, mdi:instagram, mdi:map-marker.'),

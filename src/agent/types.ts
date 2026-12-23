@@ -110,6 +110,11 @@ export interface DesignItemInput {
   fit?: 'cover' | 'contain' | null;
   /** The part of a cropped picture to keep: 0 its top (or left), 50 the middle, 100 its bottom (or right). Without it, a tall photo keeps its upper part and any other its middle. */
   focus?: number | null;
+  /**
+   * Takes a picture's background out, so only the person or thing is left, in its own shape inside the box. `false`
+   * puts it back. Plain backgrounds are done in the browser, others by the background remover in `config`.
+   */
+  cutout?: boolean | null;
   mask?: ImageMaskShape | null;
   /** Mirrors a picture left to right. */
   flip?: boolean | null;

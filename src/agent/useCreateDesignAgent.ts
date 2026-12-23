@@ -176,7 +176,7 @@ export function useCreateDesignAgent(host: AgentHost): DesignAgent {
         if (lists.some((entry) => entry !== undefined && entry !== null && !Array.isArray(entry))) return refused('items, remove, recolor and refont must be lists.');
         if (!asked.background && !asked.size && !lists.some((entry) => entry?.length)) return refused('Nothing to change was given.');
 
-        const assets = await loadAssets(asked, found.objects, now().config.uploadImageFile);
+        const assets = await loadAssets(asked, found.objects, now().config);
         await nextFrame();
         // Read again: the person may have moved something while pictures loaded
         const page = pageFrom(found.id);

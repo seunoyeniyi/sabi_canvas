@@ -85,6 +85,7 @@ export function describeItem(object: CanvasObject, map: Map<string, CanvasObject
     return compact({
       ...base,
       src: pictureOf(image.src),
+      cutout: image.removedBgSrc ? true : undefined,
       mask: image.maskShape && image.maskShape !== 'none' ? image.maskShape : undefined,
       cornerRadius: image.cornerRadius ? round(image.cornerRadius) : undefined,
       borderColor: image.strokeWidth ? colorOf(image.stroke) : undefined,

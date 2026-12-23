@@ -1106,11 +1106,12 @@ Prefer to run the loop on your server? Send each tool call to the browser (over 
 | `find_templates`, `use_template` | Ready-made designs from your [template source](#templates), with a numbered picture of them |
 | `find_pictures` | Photos, illustrations and icons, from the sources in `config` |
 
-Items are described simply: page pixels from the top left, rotation around the item's own middle, one `color`. The editor does the hard part: it loads fonts and pictures first, crops pictures to their box instead of stretching them (a tall photo keeps its upper part so heads stay in, `focus` keeps another part, `fit: "contain"` keeps a logo whole), shrinks words that don't fit, makes a headline as big as its box with `fillBox`, and reports `problems` it can see (off the page, too small, hard to read, overlapping, or a new page with a large empty part) for the model to fix.
+Items are described simply: page pixels from the top left, rotation around the item's own middle, one `color`. The editor does the hard part: it loads fonts and pictures first, crops pictures to their box instead of stretching them (a tall photo keeps its upper part so heads stay in, `focus` keeps another part, `fit: "contain"` keeps a logo whole), takes a picture's background out (`cutout`), shrinks words that don't fit, makes a headline as big as its box with `fillBox`, and reports `problems` it can see (off the page, too small, hard to read, overlapping, or a new page with a large empty part) for the model to fix.
 
 Good to know:
 
 - `run` never throws. A refusal comes back as `{ ok: false, error }`, written for the model.
+- `cutout: true` on a picture leaves only the person or thing. A plain background (a logo or product on white) is taken out in the browser, free; anything else goes to your background remover, the same `proxy` `/remove-background` endpoint or Cloudinary settings as the editor's own button. Without one, only plain backgrounds can be taken out and the model is told so. Removers usually charge per picture, so make your endpoint give the same result for a picture it has seen before.
 - Let your AI see its work: call `look_at_design` yourself after each successful `change_design` and send the picture along with that answer, instead of hoping the model asks for it. A model is also too kind to its own design, so a second call that gets only the picture and the request, and lists what's wrong (a head cut off, words nobody can read, the wrong photo), catches far more. A small, cheap model does this well.
 - Calls run one at a time. Each change is one undo step on its page, and auto-saves like the person's own.
 - `checkpoint()` and `restore()` take back a whole reply. The checkpoint lives in memory, so it lasts while the editor is open.
