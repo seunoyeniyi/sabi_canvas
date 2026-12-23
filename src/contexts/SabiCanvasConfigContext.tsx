@@ -11,6 +11,8 @@ export interface SabiCanvasAIConfig {
   provider?: string;
   /** Global model override (used if provider-specific model is not set) */
   model?: string;
+  /** Leaves out the built-in AI Write button, e.g. when your own AI in `selectionTools` does the same. */
+  hideWriteButton?: boolean;
   openai?: SabiCanvasAIProviderConfig;
   gemini?: SabiCanvasAIProviderConfig;
   claude?: SabiCanvasAIProviderConfig;

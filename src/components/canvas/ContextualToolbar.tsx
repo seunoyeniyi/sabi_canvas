@@ -3,12 +3,13 @@ import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react'
 import Konva from 'konva';
 import { Copy, Trash2, Lock, Unlock, PenSquare, Crop, Group, Ungroup, SquareDashedMousePointer } from 'lucide-react';
 import { Button } from '@sabi-canvas/ui/button';
-import { Popover, PopoverContent, PopoverTrigger } from '@sabi-canvas/ui/popover';
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@sabi-canvas/ui/popover';
 import { cn } from '@sabi-canvas/lib/utils';
 import { CanvasObject } from '@sabi-canvas/types/canvas-objects';
 import type { EditorSelectionTool } from '@sabi-canvas/types/editor';
 import { useCanvasObjects } from '@sabi-canvas/contexts/CanvasObjectsContext';
 import { useEditor } from '@sabi-canvas/contexts/EditorContext';
+import { useSabiCanvasConfig } from '@sabi-canvas/contexts/SabiCanvasConfigContext';
 import { useIsMobile } from '@sabi-canvas/hooks/use-mobile';
 import { useToolbarState } from './hooks/useToolbarState';
 import { ToolbarTooltip, PositionAlignButton, AIWriteButton } from './shared/ContextualTools';
@@ -42,18 +43,35 @@ const TOOLBAR_OFFSET = 12;
 const ROTATION_HANDLE_OFFSET = 48;
 const EDGE_PADDING = 8;
 
+/** Room a host's panel wants above the bar or below the items, so it doesn't open over them. */
+const PANEL_ROOM = 240;
+
 /** A button of the host's own by the selection, with what it opens. */
 const SelectionToolButton: React.FC<{
   tool: EditorSelectionTool;
   items: CanvasObject[];
   side: 'top' | 'bottom';
+  /** The selected items on screen. */
+  itemsBox: React.RefObject<DOMRect>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}> = ({ tool, items, side, open, onOpenChange }) => {
+}> = ({ tool, items, side, itemsBox, open, onOpenChange }) => {
+  // Opened over the items it's about, a panel would hide what it changes: with no room above the bar, it goes below them
+  const [underItems, setUnderItems] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const itemsAnchor = useRef({ getBoundingClientRect: () => itemsBox.current ?? new DOMRect() });
+  const change = (next: boolean) => {
+    if (next) {
+      const above = button.current?.getBoundingClientRect().top ?? 0;
+      setUnderItems(side === 'top' && above < PANEL_ROOM && !!itemsBox.current && window.innerHeight - itemsBox.current.bottom >= PANEL_ROOM);
+    }
+    onOpenChange(next);
+  };
   const { label, icon, showLabel, panel: Content, width = 340 } = tool;
   const trigger = (
     <PopoverTrigger asChild>
       <Button
+        ref={button}
         variant="ghost"
         size={showLabel ? 'sm' : 'icon'}
         aria-label={label}
@@ -65,12 +83,13 @@ const SelectionToolButton: React.FC<{
     </PopoverTrigger>
   );
   return (
-    <Popover open={open} onOpenChange={onOpenChange}>
+    <Popover open={open} onOpenChange={change}>
+      {underItems && <PopoverAnchor virtualRef={itemsAnchor} />}
       {showLabel ? trigger : <ToolbarTooltip label={label} side={side}>{trigger}</ToolbarTooltip>}
       <PopoverContent
-        side={side}
+        side={underItems ? 'bottom' : side}
         align="start"
-        sideOffset={8}
+        sideOffset={underItems ? TOOLBAR_OFFSET : 8}
         collisionPadding={8}
         aria-label={label}
         // Typing here is about the words, never the selected items
@@ -98,6 +117,7 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
 }) => {
   const { selectedIds, objects } = useCanvasObjects();
   const { touchSelection, isSelectMoreMode, setSelectMoreMode, selectionTools } = useEditor();
+  const { ai } = useSabiCanvasConfig();
   const isMobile = useIsMobile();
   const toolbarState = useToolbarState({ selectedObject, designSize, onTextEdit });
 
@@ -125,6 +145,7 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
 
   const [position, setPosition] = useState<ToolbarPosition | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const itemsBoxRef = useRef<DOMRect>(null);
   // Sticky state for Position popover
   const [isPositionOpen, setIsPositionOpen] = useState(false);
   const [isAIWriteOpen, setIsAIWriteOpen] = useState(false);
@@ -197,6 +218,8 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
     const screenY = containerRect.top + overallBox.y + stagePos.y;
     const screenHeight = overallBox.height;
     const screenWidth = overallBox.width;
+
+    itemsBoxRef.current = new DOMRect(screenX, screenY, screenWidth, screenHeight);
 
     let toolbarX = screenX + screenWidth / 2;
     const toolbarWidth = toolbarRef.current?.offsetWidth || 300;
@@ -334,6 +357,7 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
           tool={tool}
           items={selectedItems}
           side={popoverSide}
+          itemsBox={itemsBoxRef}
           open={openToolId === tool.id}
           onOpenChange={(open) => handleToolOpenChange(tool.id, open)}
         />
@@ -388,7 +412,7 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
         </ToolbarTooltip>
       )}
 
-      {canShowAIWrite && (
+      {canShowAIWrite && !ai?.hideWriteButton && (
         <AIWriteButton
           side={popoverSide}
           open={isAIWriteOpen}

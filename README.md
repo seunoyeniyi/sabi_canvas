@@ -201,6 +201,9 @@ interface SabiCanvasConfig {
     /** Global model override , used when a provider-specific model is not set */
     model?: string;
 
+    /** Leaves out the AI Write button, e.g. when your own AI in `selectionTools` does the same */
+    hideWriteButton?: boolean;
+
     openai?:    { apiKey?: string; model?: string };
     gemini?:    { apiKey?: string; model?: string };
     claude?:    { apiKey?: string; model?: string };
@@ -1079,12 +1082,14 @@ The item ids are the ones the design tools use, so your AI can change them strai
 | `EditorSelectionTool` | Default | |
 |---|---|---|
 | `id`, `label`, `icon` | , | The button. The label is its tooltip |
-| `panel` | , | Your component. Gets `items` (the selected items, up to date) and `onClose`. Every editor hook works in it. It closes, and is unmounted, when something else is selected |
+| `panel` | , | Your component. Gets `items` (the selected items, up to date) and `onClose`. Every editor hook works in it. It opens where it doesn't cover those items if there's room, and closes (unmounting) when something else is selected |
 | `showLabel` | `false` | Writes the label beside the icon |
 | `width` | `340` | How wide it opens, in pixels. Never wider than the screen |
 | `showFor` | all items | `(items) => boolean`, e.g. `(items) => items.every((item) => item.type === 'image')` |
 | `placement` | `'start'` | `'end'` puts the button before Delete |
 | `showIn` | `'all'` | `'editor'`, or `'customer'` (only while a customer designs on a product) |
+
+If your AI covers wording too, leave out the built-in AI Write button with `config.ai.hideWriteButton`.
 
 It isn't only for AI: any button of yours for the selected items fits here. `PromptField` is the ready-made text field: Enter sends, Shift+Enter starts a new line, and on phones the keyboard only opens when the field is tapped. `children` go above it, `toolbar` inside it.
 
