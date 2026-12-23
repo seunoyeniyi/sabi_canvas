@@ -357,10 +357,17 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
       if (Math.abs(text.textCurve ?? 0) < 1) {
         const asked = text.fontSize;
         const smallest = Math.max(asked * 0.5, (Math.min(size.width, size.height) * 0.02) / scale.y);
-        const fontSize = shrinkToFit(asked, smallest, (candidate) => {
+        let fontSize = shrinkToFit(asked, smallest, (candidate) => {
           const layout = measureText({ ...text, fontSize: candidate });
           return layout.widestWord <= text.width + 0.5 && (allowed === undefined || layout.height <= Math.max(allowed, candidate * (text.lineHeight ?? 1.2) + 1));
         });
+        // Lines broken on purpose stay whole when a slightly smaller size is all it takes
+        const written = text.text.split('\n').length;
+        const keepsLines = (candidate: number) => measureText({ ...text, fontSize: candidate }).lines <= written;
+        if (written > 1) {
+          const kept = shrinkToFit(fontSize, fontSize * 0.75, keepsLines);
+          if (keepsLines(kept)) fontSize = kept;
+        }
         if (fontSize < asked && (wordsChanged || given(width) || given(height) || given(props.fontSize))) {
           text = { ...text, fontSize };
           notes.push(`Font size of "${text.text.replace(/\s+/g, ' ').slice(0, 30)}" is ${round(fontSize * scale.y, 1)}, so it fits.`);

@@ -322,10 +322,10 @@ export function useCreateDesignAgent(host: AgentHost): DesignAgent {
           : await searchIllustrations(now().config, search, 12);
         if (!found) return refused(`There's no ${kind} library here. Use shapes and icons, or a picture the person gives.`);
         if (!found.length) return refused(`No ${kind}s for "${search}". Try fewer or plainer words.`);
-        const image = await contactSheet(found.map((entry) => entry.preview ?? entry.src));
+        const image = await contactSheet(found.map((entry) => [entry.preview ?? entry.src, entry.spare]));
         return {
           ok: true,
-          pictures: found.map(({ preview: _preview, ...entry }, index) => ({ number: index + 1, ...entry })),
+          pictures: found.map(({ preview: _preview, spare: _spare, ...entry }, index) => ({ number: index + 1, ...entry })),
           ...(image ? { image } : {}),
         };
       },

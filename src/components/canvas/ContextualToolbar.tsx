@@ -91,6 +91,8 @@ const SelectionToolButton: React.FC<{
         align="start"
         sideOffset={underItems ? TOOLBAR_OFFSET : 8}
         collisionPadding={8}
+        // Follows the items when they grow or move under it
+        updatePositionStrategy={underItems ? 'always' : 'optimized'}
         aria-label={label}
         // Typing here is about the words, never the selected items
         data-disable-shortcuts="true"
@@ -172,11 +174,9 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
   // --- Positioning Logic ---
 
   const updatePosition = useCallback(() => {
-    // While something is open from the toolbar, don't move it!
-    if (isPopoverOpenRef.current) return;
-
     if ((!selectedObject && !isMultiSelect) || !stageRef.current || !containerRef.current) {
-      setPositionIfChanged(null);
+      // Not while something is open: a picture being swapped is gone for a moment
+      if (!isPopoverOpenRef.current) setPositionIfChanged(null);
       return;
     }
 
@@ -209,7 +209,7 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
     });
 
     if (!anyNodeFound || !overallBox) {
-      setPositionIfChanged(null);
+      if (!isPopoverOpenRef.current) setPositionIfChanged(null);
       return;
     }
 
@@ -220,6 +220,8 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
     const screenWidth = overallBox.width;
 
     itemsBoxRef.current = new DOMRect(screenX, screenY, screenWidth, screenHeight);
+    // While something is open from the toolbar, don't move it!
+    if (isPopoverOpenRef.current) return;
 
     let toolbarX = screenX + screenWidth / 2;
     const toolbarWidth = toolbarRef.current?.offsetWidth || 300;

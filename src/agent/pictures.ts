@@ -15,6 +15,8 @@ export interface FoundPicture {
   description?: string;
   /** A small copy, for looking through many. */
   preview?: string;
+  /** A smaller one from another address, for when the first can't be read. */
+  spare?: string;
 }
 
 const proxied = (config: SabiCanvasConfig, url: string | undefined, path: string) =>
@@ -62,6 +64,7 @@ async function fromPixabay(config: SabiCanvasConfig, query: string, kind: Record
     height: hit.imageHeight,
     description: hit.tags,
     preview: hit.webformatURL,
+    spare: hit.previewURL,
   }));
 }
 
@@ -108,8 +111,15 @@ const loadImage = (src: string) =>
  * Several pictures as one, numbered from 1, so a model can choose by eye for
  * the price of a single picture. Null when none could be drawn.
  */
-export async function contactSheet(sources: (string | null | undefined)[], columns = 4): Promise<{ mimeType: string; data: string } | null> {
-  const images = await Promise.all(sources.map((src) => (src ? loadImage(src) : null)));
+export async function contactSheet(sources: (string | null | undefined | (string | undefined)[])[], columns = 4): Promise<{ mimeType: string; data: string } | null> {
+  // Each may come with a second address to try: photo sites refuse some of a burst of requests
+  const images = await Promise.all(sources.map(async (source) => {
+    for (const src of [source].flat()) {
+      const image = src ? await loadImage(src) : null;
+      if (image) return image;
+    }
+    return null;
+  }));
   if (!images.some(Boolean)) return null;
   const cell = 240;
   const gap = 12;
