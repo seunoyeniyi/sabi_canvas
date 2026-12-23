@@ -1111,6 +1111,7 @@ Items are described simply: page pixels from the top left, rotation around the i
 Good to know:
 
 - `run` never throws. A refusal comes back as `{ ok: false, error }`, written for the model.
+- Let your AI see its work: call `look_at_design` yourself after each successful `change_design` and send the picture along with that answer, instead of hoping the model asks for it. A model is also too kind to its own design, so a second call that gets only the picture and the request, and lists what's wrong (a head cut off, words nobody can read, the wrong photo), catches far more. A small, cheap model does this well.
 - Calls run one at a time. Each change is one undo step on its page, and auto-saves like the person's own.
 - `checkpoint()` and `restore()` take back a whole reply. The checkpoint lives in memory, so it lasts while the editor is open.
 - While a customer designs on a product, the AI can only touch what they added, inside the print area.
