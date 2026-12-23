@@ -163,6 +163,13 @@ export function overlapOf(a: Box, b: Box): number {
   return width > 0 && height > 0 ? width * height : 0;
 }
 
+/** The part of `a` that's inside `b`. */
+export const overlapBox = (a: Box, b: Box): Box => {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  return { x, y, width: Math.max(0, Math.min(a.x + a.width, b.x + b.width) - x), height: Math.max(0, Math.min(a.y + a.height, b.y + b.height) - y) };
+};
+
 /** Whether `outer` covers all of `inner`, give or take `slack` pixels. */
 export const covers = (outer: Box, inner: Box, slack = 1) =>
   outer.x <= inner.x + slack && outer.y <= inner.y + slack

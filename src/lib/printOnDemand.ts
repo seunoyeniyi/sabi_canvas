@@ -272,16 +272,20 @@ export function fitPageInArea(size: { width: number; height: number }, area: Box
   };
 }
 
-/** The crop that makes a picture of `natural` size cover `box`, centred, as a page's picture background does. */
-export function coverCrop(natural: { width: number; height: number }, box: { width: number; height: number }) {
+/**
+ * The crop that makes a picture of `natural` size cover `box`: centred, as a
+ * page's picture background does, or kept `at` another part of it (0 the top
+ * or left, 0.5 the middle, 1 the bottom or right).
+ */
+export function coverCrop(natural: { width: number; height: number }, box: { width: number; height: number }, at = 0.5) {
   const scale = Math.max(box.width / natural.width, box.height / natural.height);
   const cropWidth = box.width / scale;
   const cropHeight = box.height / scale;
   return {
     naturalWidth: natural.width,
     naturalHeight: natural.height,
-    cropX: (natural.width - cropWidth) / 2,
-    cropY: (natural.height - cropHeight) / 2,
+    cropX: (natural.width - cropWidth) * at,
+    cropY: (natural.height - cropHeight) * at,
     cropWidth,
     cropHeight,
   };

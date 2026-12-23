@@ -87,6 +87,8 @@ export interface DesignItemInput {
   italic?: boolean | null;
   underline?: boolean | null;
   align?: 'left' | 'center' | 'right' | null;
+  /** Words as big as the box allows. */
+  fillBox?: boolean | null;
   lineHeight?: number | null;
   letterSpacing?: number | null;
   /** Bends a text item: -100 to 100. */
@@ -106,6 +108,8 @@ export interface DesignItemInput {
   src?: string | null;
   /** How a picture fills its width and height: `cover` (default) crops it, `contain` shows all of it. */
   fit?: 'cover' | 'contain' | null;
+  /** The part of a cropped picture to keep: 0 its top (or left), 50 the middle, 100 its bottom (or right). Without it, a tall photo keeps its upper part and any other its middle. */
+  focus?: number | null;
   mask?: ImageMaskShape | null;
   /** Mirrors a picture left to right. */
   flip?: boolean | null;

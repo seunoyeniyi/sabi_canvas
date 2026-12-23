@@ -9,6 +9,7 @@ import { usePixabayGraphics, PixabayHit } from '@sabi-canvas/hooks/usePixabayGra
 import { useDebounce } from '@sabi-canvas/hooks/use-debounce';
 import { useSabiCanvasConfig } from '@sabi-canvas/contexts/SabiCanvasConfigContext';
 import { keepPicture } from '@sabi-canvas/lib/keepPicture';
+import { pixabayAddresses } from '@sabi-canvas/lib/pixabay';
 
 interface GraphicsGridProps {
   onClose: () => void;
@@ -77,9 +78,10 @@ export const GraphicsGrid: React.FC<GraphicsGridProps> = ({ onClose }) => {
       height = Math.round(height * ratio);
     }
 
-    // The design keeps its own copy where the host stores files: these links stop working after a day
+    // The design keeps its own copy where the host stores files
     setAddingId(hit.id);
-    const src = await keepPicture(hit.largeImageURL, uploadImageFile);
+    const [address, ...others] = pixabayAddresses(hit).large;
+    const src = await keepPicture(address, uploadImageFile, others);
     setAddingId(null);
     addImage(src, undefined, { width, height });
 

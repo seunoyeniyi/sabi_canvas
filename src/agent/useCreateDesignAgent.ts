@@ -254,7 +254,11 @@ export function useCreateDesignAgent(host: AgentHost): DesignAgent {
                 : { objects: page.objects.map((object) => ({ ...object })), size: base }),
               viewState: { zoom: 1, position: { x: 0, y: 0 } },
             };
-            await commit(after(page.id, fresh), fresh.id);
+            // An empty design asked for in another size: its blank page would only be left behind
+            const blank = input.action === 'add' && pages.length === 1 && isEmpty(page)
+              && (fresh.size!.width !== base.width || fresh.size!.height !== base.height);
+            await commit(blank ? [fresh] : after(page.id, fresh), fresh.id);
+            if (blank) return { ok: true, note: 'The only page was empty, so this one took its place.', pages: listed() };
             break;
           }
           default:
@@ -322,7 +326,7 @@ export function useCreateDesignAgent(host: AgentHost): DesignAgent {
           : await searchIllustrations(now().config, search, 12);
         if (!found) return refused(`There's no ${kind} library here. Use shapes and icons, or a picture the person gives.`);
         if (!found.length) return refused(`No ${kind}s for "${search}". Try fewer or plainer words.`);
-        const image = await contactSheet(found.map((entry) => [entry.preview ?? entry.src, entry.spare]));
+        const image = await contactSheet(found.map((entry) => [entry.preview ?? entry.src, ...(entry.spare ?? [])]));
         return {
           ok: true,
           pictures: found.map(({ preview: _preview, spare: _spare, ...entry }, index) => ({ number: index + 1, ...entry })),

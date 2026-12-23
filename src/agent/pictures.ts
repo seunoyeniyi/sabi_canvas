@@ -2,6 +2,7 @@ import axios from 'axios';
 import type { SabiCanvasConfig } from '@sabi-canvas/contexts/SabiCanvasConfigContext';
 import type { PixabayHit } from '@sabi-canvas/hooks/usePixabayGraphics';
 import type { UnsplashImage } from '@sabi-canvas/hooks/usePhotosQuery';
+import { pixabayAddresses } from '@sabi-canvas/lib/pixabay';
 
 /*
  * The same photo and illustration sources as the editor's own panels, through
@@ -15,9 +16,13 @@ export interface FoundPicture {
   description?: string;
   /** A small copy, for looking through many. */
   preview?: string;
-  /** A smaller one from another address, for when the first can't be read. */
-  spare?: string;
+  /** More addresses of the small copy, for when the first can't be read. */
+  spare?: string[];
 }
+
+/** More addresses of pictures found so far: the assistant only repeats the first. */
+const others = new Map<string, string[]>();
+export const otherAddressesOf = (src: string): string[] => others.get(src) ?? [];
 
 const proxied = (config: SabiCanvasConfig, url: string | undefined, path: string) =>
   url || (config.proxy?.baseUrl ? `${config.proxy.baseUrl.replace(/\/$/, '')}/${path}` : undefined);
@@ -58,14 +63,11 @@ async function fromPixabay(config: SabiCanvasConfig, query: string, kind: Record
   const { data } = proxyUrl
     ? await axios.get(proxyUrl, { params })
     : await axios.get('https://pixabay.com/api/', { params: { ...params, key: config.pixabayApiKey } });
-  return ((data?.hits ?? []) as PixabayHit[]).map((hit) => ({
-    src: hit.largeImageURL || hit.webformatURL,
-    width: hit.imageWidth,
-    height: hit.imageHeight,
-    description: hit.tags,
-    preview: hit.webformatURL,
-    spare: hit.previewURL,
-  }));
+  return ((data?.hits ?? []) as PixabayHit[]).map((hit) => {
+    const { large: [src, ...more], small: [preview, ...spare] } = pixabayAddresses(hit);
+    if (more.length) others.set(src, more);
+    return { src, width: hit.imageWidth, height: hit.imageHeight, description: hit.tags, preview, spare };
+  });
 }
 
 const hasUnsplash = (config: SabiCanvasConfig) => !!(config.proxy?.baseUrl || config.proxy?.unsplashUrl || config.unsplashAccessKey);
@@ -112,7 +114,7 @@ const loadImage = (src: string) =>
  * the price of a single picture. Null when none could be drawn.
  */
 export async function contactSheet(sources: (string | null | undefined | (string | undefined)[])[], columns = 4): Promise<{ mimeType: string; data: string } | null> {
-  // Each may come with a second address to try: photo sites refuse some of a burst of requests
+  // Each may come with more addresses to try: photo sites refuse some of a burst of requests
   const images = await Promise.all(sources.map(async (source) => {
     for (const src of [source].flat()) {
       const image = src ? await loadImage(src) : null;

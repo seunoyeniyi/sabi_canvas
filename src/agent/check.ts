@@ -1,7 +1,7 @@
 import { parseCssColor, type RgbaColor } from '@sabi-canvas/lib/color';
 import type { CanvasObject, RectangleObject, TextObject } from '@sabi-canvas/types/canvas-objects';
 import type { CanvasBackground } from '@sabi-canvas/types/pages';
-import { areaOf, boundsOf, covers, objectMapOf, overlapOf, pageBoxOf, pageScaleOf, round, type Box } from './geometry';
+import { areaOf, boundsOf, covers, objectMapOf, overlapBox, overlapOf, pageBoxOf, pageScaleOf, round, type Box } from './geometry';
 import { measureInnerText, measureText } from './measure';
 
 /*
@@ -71,6 +71,42 @@ export const contrastOf = (a: RgbaColor, b: RgbaColor) => {
 };
 
 const FILLED = new Set(['rectangle', 'circle', 'ellipse', 'polygon', 'triangle', 'star', 'path']);
+
+/**
+ * What makes a whole new design look unfinished: a large part of the page with
+ * nothing in it, or a headline no bigger than the rest. Said only when most of
+ * the page was just made: a small change isn't the time to question the layout.
+ */
+function unfinishedParts(
+  shown: CanvasObject[], texts: TextObject[], inks: Map<string, Box>, map: Map<string, CanvasObject>,
+  size: { width: number; height: number }, changed: ReadonlySet<string>,
+): string[] {
+  const fresh = shown.filter((object) => changed.has(object.id)).length;
+  if (texts.length < 3 || fresh < 4 || fresh < shown.length * 0.6) return [];
+  const found: string[] = [];
+  const pageBox = { x: 0, y: 0, ...size };
+  const boxes = shown.map((object) => ({ object, box: overlapBox(inks.get(object.id) ?? boundsOf(pageBoxOf(object, map)), pageBox) }));
+  // A picture behind everything fills the page by itself; a colour behind everything doesn't
+  const covering = ({ box }: { box: Box }) => areaOf(box) > areaOf(pageBox) * 0.85;
+  if (!boxes.some((entry) => entry.object.type === 'image' && covering(entry))) {
+    // Thin lines don't fill anything
+    const filling = boxes.filter((entry) => !covering(entry) && entry.box.width > 0 && entry.box.height > size.height * 0.008).map(({ box }) => box).sort((a, b) => a.y - b.y);
+    const top = filling.length ? Math.max(0, filling[0].y) : 0;
+    let reached = top;
+    for (const box of filling) {
+      if (box.y - reached > size.height * 0.2) found.push(`Nothing is between y ${round(reached)} and y ${round(box.y)}. Make things bigger or bring them together, so the page doesn't look unfinished.`);
+      reached = Math.max(reached, box.y + box.height);
+    }
+    const below = size.height - reached;
+    if (below > size.height * 0.16 && below > top * 1.6) found.push(`Nothing is below y ${round(reached)}, ${Math.round((below / size.height) * 100)}% of the page. Make the picture and the words bigger, so the page is used to the bottom.`);
+    const right = size.width - Math.max(...filling.map((box) => box.x + box.width));
+    if (right > size.width * 0.3) found.push(`Nothing is in the right ${Math.round((right / size.width) * 100)}% of the page. Make the words bigger, or put a picture there.`);
+  }
+  const shortSide = Math.min(size.width, size.height);
+  const largest = Math.max(...texts.map((text) => text.fontSize * pageScaleOf(text, map)));
+  if (largest < shortSide * 0.08) found.push(`The biggest words are only ${round(largest)} px. Make the headline at least ${Math.round(shortSide * 0.1)} px: a larger box with fillBox does it.`);
+  return found;
+}
 
 export function checkPage(
   page: { objects: CanvasObject[]; background?: CanvasBackground },
@@ -157,6 +193,8 @@ export function checkPage(
     if (fill && color && fill.a > 0.8 && contrastOf(fill, color) < 2.6) problems.push(`The words in ${labelOf(object)} are hard to read on its colour.`);
     if (!covers(pageBox, box, 2)) problems.push(`${labelOf(object)} runs off the page.`);
   }
+
+  problems.push(...unfinishedParts(shown, texts, inks, map, size, changed));
 
   const unique = [...new Set(problems)];
   return unique.length > MAX_PROBLEMS ? [...unique.slice(0, MAX_PROBLEMS), `${unique.length - MAX_PROBLEMS} more like these.`] : unique;

@@ -6,6 +6,7 @@ import { loadPictureSize } from '@sabi-canvas/lib/printOnDemand';
 import type { SabiCanvasConfig } from '@sabi-canvas/contexts/SabiCanvasConfigContext';
 import type { CanvasObject } from '@sabi-canvas/types/canvas-objects';
 import { fontsOn } from './describe';
+import { otherAddressesOf } from './pictures';
 import type { ChangeDesignInput } from './types';
 
 /** Everything a change needs from the network, loaded before the page is touched, so the change itself is instant. */
@@ -56,8 +57,13 @@ export async function loadAssets(
 
   await Promise.all([
     ...[...sources].map(async (src) => {
-      const size = isPicture(src) ? await within(loadPictureSize(src), PICTURE_TIMEOUT_MS, null) : null;
-      assets.pictures.set(src, size && { ...size, src: await within(keepPicture(src, uploadImageFile), PICTURE_TIMEOUT_MS * 2, src) });
+      const addresses = isPicture(src) ? [src, ...otherAddressesOf(src)] : [];
+      let kept: { width: number; height: number; src: string } | null = null;
+      for (let index = 0; index < addresses.length && !kept; index += 1) {
+        const size = await within(loadPictureSize(addresses[index]), PICTURE_TIMEOUT_MS / Math.min(addresses.length, 2), null);
+        if (size) kept = { ...size, src: await within(keepPicture(addresses[index], uploadImageFile, addresses.slice(index + 1)), PICTURE_TIMEOUT_MS * 2, addresses[index]) };
+      }
+      assets.pictures.set(src, kept);
     }),
     ...[...icons].map(async (name) => {
       const icon = await within(loadIcon(name).catch(() => null), PICTURE_TIMEOUT_MS, null);

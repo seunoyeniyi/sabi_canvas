@@ -91,9 +91,22 @@ function mainStyle(text: TextObject): Partial<TextObject> {
   };
 }
 
-/** The visible part of the picture narrowed to a box's shape, so a picture is never stretched. */
-function cropFor(image: ImageObject, box: { width: number; height: number }): Partial<ImageObject> {
+/** A tall photo is usually of a person: near its top is where the head is, so a wide box keeps that. */
+const TALL_PHOTO_FOCUS = 0.12;
+
+/**
+ * The visible part of the picture narrowed to a box's shape, so a picture is
+ * never stretched. `focus` (0 to 100) starts again from the whole picture and
+ * keeps that part of it.
+ */
+function cropFor(image: ImageObject, box: { width: number; height: number }, focus?: number | null): Partial<ImageObject> {
   if (!image.naturalWidth || !image.naturalHeight || isSvgSrc(image.src)) return {};
+  if (given(focus) || !image.cropWidth || !image.cropHeight) {
+    const natural = { width: image.naturalWidth, height: image.naturalHeight };
+    const losesHeight = natural.width / natural.height < box.width / box.height;
+    const usual = losesHeight && natural.height > natural.width ? TALL_PHOTO_FOCUS : 0.5;
+    return coverCrop(natural, box, given(focus) ? clamp(focus / 100, 0, 1) : usual);
+  }
   const region = {
     x: image.cropX ?? 0,
     y: image.cropY ?? 0,
@@ -262,7 +275,9 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
           naturalWidth: natural.width, naturalHeight: natural.height,
           cropX: undefined, cropY: undefined, cropWidth: undefined, cropHeight: undefined,
         });
-        Object.assign(image, cropFor(image, { width: image.width, height: image.height }));
+        Object.assign(image, cropFor(image, { width: image.width, height: image.height }, props.focus));
+      } else if (given(props.focus) && props.fit !== 'contain') {
+        Object.assign(image, cropFor(image, { width: image.width, height: image.height }, props.focus));
       }
       if (props.fit === 'contain') Object.assign(image, { cropX: undefined, cropY: undefined, cropWidth: undefined, cropHeight: undefined });
       if (given(props.mask) && MASKS.has(props.mask)) image.maskShape = props.mask;
@@ -354,7 +369,20 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
       let allowed: number | undefined;
       if (given(height)) allowed = (height * 1.08) / scale.y;
       else if (before && wordsChanged && !given(props.fontSize)) allowed = before.height * 1.02 + 1 + roomBelow(before, objects, size) / scale.y;
-      if (Math.abs(text.textCurve ?? 0) < 1) {
+      if (props.fillBox && Math.abs(text.textCurve ?? 0) < 1) {
+        // The most the words can take: the box, or the page when only a width was given
+        const most = allowed ?? (size.height * 0.96) / scale.y;
+        const written = text.text.split('\n').length;
+        // Lines are kept as written. One line may wrap, but only into a height that was asked for
+        const mayWrap = written === 1 && given(height);
+        const fontSize = shrinkToFit(most / (text.lineHeight ?? 1.2), 8, (candidate) => {
+          const layout = measureText({ ...text, fontSize: candidate });
+          return layout.widestWord <= text.width + 0.5 && layout.height <= most && (mayWrap || layout.lines <= written);
+        });
+        text = { ...text, fontSize };
+        notes.push(`Font size of "${text.text.replace(/\s+/g, ' ').slice(0, 30)}" is ${round(fontSize * scale.y, 1)}, filling its box.`);
+        text.height = measureText(text).height;
+      } else if (Math.abs(text.textCurve ?? 0) < 1) {
         const asked = text.fontSize;
         const smallest = Math.max(asked * 0.5, (Math.min(size.width, size.height) * 0.02) / scale.y);
         let fontSize = shrinkToFit(asked, smallest, (candidate) => {
@@ -389,7 +417,7 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
         const nextWidth = given(width) ? width / scale.x : keepsShape ? (height! / scale.y) * ratio : object.width;
         const nextHeight = given(height) ? height / scale.y : nextWidth / ratio;
         next = withSize(object, nextWidth, nextHeight) as typeof next;
-        if (next.type === 'image') next = { ...next, ...cropFor(next, { width: nextWidth, height: nextHeight }) };
+        if (next.type === 'image') next = { ...next, ...cropFor(next, { width: nextWidth, height: nextHeight }, props.focus) };
       }
     }
     if (next.innerText && (given(props.text) || given(props.fontSize) || given(props.font) || given(width) || given(height))) {
@@ -621,7 +649,7 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
         const whole = containedIn({ x: props.x ?? 0, y: props.y ?? 0, width, height }, natural);
         return finish({ ...image, width: whole.width, height: whole.height }, { ...rest, ...(given(props.x) ? { x: whole.x } : {}), ...(given(props.y) ? { y: whole.y } : {}) });
       }
-      return finish({ ...image, ...cropFor(image, { width, height }) }, rest);
+      return finish({ ...image, ...cropFor(image, { width, height }, props.focus) }, rest);
     }
 
     if (type === 'icon') {

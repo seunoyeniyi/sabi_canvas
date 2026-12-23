@@ -22,13 +22,8 @@ const FONT_LINK_ATTR = 'data-canvas-font-family';
 const FONT_LINK_STATE_ATTR = 'data-canvas-font-state';
 /** How long a load keeps going in the background after callers stop waiting. */
 const BACKGROUND_LOAD_LIMIT_MS = 20000;
-const loadedFamilies = new Set<string>([
-  'Arial',
-  'Helvetica',
-  'Times New Roman',
-  'Georgia',
-  DEFAULT_FONT_FAMILY,
-]);
+/** Fonts every computer has. The default font isn't one: left in here, it was never fetched and drew as Arial. */
+const loadedFamilies = new Set<string>(['Arial', 'Helvetica', 'Times New Roman', 'Georgia']);
 const failedFamilies = new Set<string>();
 /** Loads in progress. They are not cut short by a caller's timeout. */
 const inflightLoads = new Map<string, Promise<FontLoadResult>>();
