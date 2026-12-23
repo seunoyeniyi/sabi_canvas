@@ -162,66 +162,55 @@ export const CanvasImage: React.FC<CanvasImageProps> = ({
     }
     return object.removedBgSrc ?? object.src;
   }, [object.removedBgSrc, object.src, object.svgColors]);
-  const [image, setImage] = useState<HTMLImageElement | null>(null);
-  const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(
-    displaySrc ? 'loading' : 'error'
-  );
+  // Kept with the address it was loaded from (null: it couldn't be). Pages copied from one another share item ids, so
+  // the same component goes from one page's picture to the next's: a picture only counts for its own address.
+  const [loaded, setLoaded] = useState<{ src: string; element: HTMLImageElement | null } | null>(null);
+  const image = loaded && loaded.src === displaySrc ? loaded.element : null;
+  const status: 'loading' | 'loaded' | 'error' = !displaySrc
+    ? 'error'
+    : loaded?.src !== displaySrc
+      ? 'loading'
+      : image ? 'loaded' : 'error';
 
   useEffect(() => {
-    if (!displaySrc) {
-      setImage(null);
-      setStatus('error');
-      return;
-    }
-
-    setImage(null);
-    setStatus('loading');
-
+    if (!displaySrc) return;
     const img = new window.Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      setImage(img);
-      setStatus('loaded');
-
-      const updates: Partial<ImageObject> = {};
-
-      // Always store natural dimensions
-      if (!object.naturalWidth || !object.naturalHeight) {
-        updates.naturalWidth = img.naturalWidth;
-        updates.naturalHeight = img.naturalHeight;
-      }
-
-      // Update dimensions if not set
-      if (object.width === 0 || object.height === 0) {
-        updates.width = img.width;
-        updates.height = img.height;
-      }
-
-      // Extract SVG color palette once on the original source
-      if (!object.removedBgSrc && isSvgSrc(object.src) && !object.svgPalette) {
-        const palette = extractSvgPalette(object.src);
-        if (palette.length > 0) {
-          updates.svgPalette = palette;
-        }
-      }
-
-      if (Object.keys(updates).length > 0) {
-        onUpdate(object.id, updates as Partial<CanvasObject>);
-      }
-
-      // Dispatch an event so the transformer knows the image mounted on the canvas
-      if (typeof window !== 'undefined') {
-        setTimeout(() => {
-          window.dispatchEvent(new Event('canvas_image_mounted'));
-        }, 50);
-      }
-    };
-    img.onerror = () => {
-      setImage(null);
-      setStatus('error');
-    };
+    img.onload = () => setLoaded({ src: displaySrc, element: img });
+    img.onerror = () => setLoaded({ src: displaySrc, element: null });
     img.src = displaySrc;
-  }, [displaySrc, object.id, object.src, object.removedBgSrc, object.svgPalette, object.width, object.height, object.naturalWidth, object.naturalHeight, onUpdate]);
+    return () => {
+      // One that arrives after the item moved on to another picture is dropped
+      img.onload = null;
+      img.onerror = null;
+    };
+  }, [displaySrc]);
+
+  // What only the loaded picture can tell: its own size, and an SVG's colours
+  useEffect(() => {
+    if (!image) return;
+    const updates: Partial<ImageObject> = {};
+    if (!object.naturalWidth || !object.naturalHeight) {
+      updates.naturalWidth = image.naturalWidth;
+      updates.naturalHeight = image.naturalHeight;
+    }
+    if (object.width === 0 || object.height === 0) {
+      updates.width = image.width;
+      updates.height = image.height;
+    }
+    if (!object.removedBgSrc && isSvgSrc(object.src) && !object.svgPalette) {
+      const palette = extractSvgPalette(object.src);
+      if (palette.length > 0) updates.svgPalette = palette;
+    }
+    if (Object.keys(updates).length > 0) onUpdate(object.id, updates as Partial<CanvasObject>);
+  }, [image, object.id, object.src, object.removedBgSrc, object.svgPalette, object.width, object.height, object.naturalWidth, object.naturalHeight, onUpdate]);
+
+  // The transformer attaches once the picture is on the canvas
+  useEffect(() => {
+    if (!image) return;
+    const timer = setTimeout(() => window.dispatchEvent(new Event('canvas_image_mounted')), 50);
+    return () => clearTimeout(timer);
+  }, [image]);
 
   // Apply Konva filters whenever relevant props change
   useEffect(() => {

@@ -1120,6 +1120,27 @@ Good to know:
 - The tool list is about 2,500 tokens. If your provider has a strict schema mode, leave it off: it makes the model write out every optional property.
 - Outside the panel, use `editorRef.current.agent`: the same object, e.g. to fill in a design from your own code without any AI.
 
+### Designing with nobody there
+
+The same tools can make designs in the background, for a scheduled post or a picture per product. Put `<EditorLayout>` on a page of your app that shows nothing else, open that page in a headless browser on your server (Playwright, Puppeteer), and hand it over on `window`:
+
+```tsx
+const editor = useRef<EditorApi>(null);
+useEffect(() => {
+  window.design = {
+    run: (name, input) => editor.current!.agent.run(name, input), // what your model asks for
+    finish: async () => ({
+      project: await editor.current!.snapshot(), // save it, so people can open it in the editor
+      pages: await editor.current!.exportPages({ preview: { mimeType: 'image/jpeg', maxSide: 1350 } }),
+    }),
+  };
+}, []);
+
+return <EditorLayout editorRef={editor} initialProject={project} onSave={async () => {}} config={config} />;
+```
+
+Nobody sees the result before it goes out, so have the model look at each page (`look_at_design`) and fix it before you call `finish`, and let that browser load public addresses only: a design can name any picture URL. `finish` returns blobs; turn them into base64 to pass them out of the browser.
+
 ---
 
 ## Print on demand

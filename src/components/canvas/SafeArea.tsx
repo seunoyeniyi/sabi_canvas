@@ -88,6 +88,11 @@ export const SafeArea: React.FC<SafeAreaProps> = ({
     img.onload = () => setPatternImage(img);
     img.onerror = () => setPatternImage(null);
     img.src = background.src;
+    // Another page's picture that arrives late must not replace this one's
+    return () => {
+      img.onload = null;
+      img.onerror = null;
+    };
   }, [background]);
 
   // Generate grid lines
