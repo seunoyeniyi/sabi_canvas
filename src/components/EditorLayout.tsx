@@ -23,7 +23,7 @@ import { DownloadDialog } from './DownloadDialog';
 import { TemplateLockedDialog, useTemplateLockedDialog } from './shared/TemplateLockedDialog';
 import { cn } from '@sabi-canvas/lib/utils';
 import { AppBarAction } from '@sabi-canvas/types/editor';
-import type { AppBarSaveAction, DownloadButtonOptions, EditorApi, EditorCustomTool, EditorSidePanel, ExportedPage, ExportPagesOptions, SaveActionContext, TouchSelectionOptions } from '@sabi-canvas/types/editor';
+import type { AppBarSaveAction, DownloadButtonOptions, EditorApi, EditorCustomTool, EditorSelectionTool, EditorSidePanel, ExportedPage, ExportPagesOptions, SaveActionContext, TouchSelectionOptions } from '@sabi-canvas/types/editor';
 import { renderStageArea } from '@sabi-canvas/hooks/useCanvasExport';
 import { customerObjects, MOCKUP_PICTURE_NAME, printAreaOf } from '@sabi-canvas/lib/printOnDemand';
 import { composeRealisticMockup, MOCKUP_LIGHTING_NAME } from '@sabi-canvas/lib/mockupRealism';
@@ -203,6 +203,13 @@ export interface EditorLayoutProps {
    * `useMemo`). See `EditorSidePanel`.
    */
   sidePanels?: EditorSidePanel[];
+  /**
+   * Your own buttons in the toolbar that floats by the selected items, each
+   * opening your own content there, e.g. a prompt that asks your AI to change
+   * just those items (`PromptField` is a ready-made one). Make the list once
+   * (a constant or `useMemo`). See `EditorSelectionTool`.
+   */
+  selectionTools?: EditorSelectionTool[];
   /**
    * Height of the tool panel sheet (Text, Shapes, Uploads and the like) on
    * phones and tablets, as any CSS length. Defaults to `85dvh`.
@@ -1060,6 +1067,7 @@ export const EditorLayout: React.FC<EditorLayoutProps> = ({ config, ...props }) 
           customTools={props.customTools}
           hideTools={props.hideTools}
           sidePanels={props.sidePanels}
+          selectionTools={props.selectionTools}
         >
           <CanvasObjectsProvider>
             <CustomFontsProvider>

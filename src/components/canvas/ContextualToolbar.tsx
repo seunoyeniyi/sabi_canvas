@@ -1,10 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import Konva from 'konva';
 import { Copy, Trash2, Lock, Unlock, PenSquare, Crop, Group, Ungroup, SquareDashedMousePointer } from 'lucide-react';
 import { Button } from '@sabi-canvas/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@sabi-canvas/ui/popover';
 import { cn } from '@sabi-canvas/lib/utils';
 import { CanvasObject } from '@sabi-canvas/types/canvas-objects';
+import type { EditorSelectionTool } from '@sabi-canvas/types/editor';
 import { useCanvasObjects } from '@sabi-canvas/contexts/CanvasObjectsContext';
 import { useEditor } from '@sabi-canvas/contexts/EditorContext';
 import { useIsMobile } from '@sabi-canvas/hooks/use-mobile';
@@ -40,7 +42,47 @@ const TOOLBAR_OFFSET = 12;
 const ROTATION_HANDLE_OFFSET = 48;
 const EDGE_PADDING = 8;
 
-
+/** A button of the host's own by the selection, with what it opens. */
+const SelectionToolButton: React.FC<{
+  tool: EditorSelectionTool;
+  items: CanvasObject[];
+  side: 'top' | 'bottom';
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}> = ({ tool, items, side, open, onOpenChange }) => {
+  const { label, icon, showLabel, panel: Content, width = 340 } = tool;
+  const trigger = (
+    <PopoverTrigger asChild>
+      <Button
+        variant="ghost"
+        size={showLabel ? 'sm' : 'icon'}
+        aria-label={label}
+        className={cn('h-8 shrink-0', showLabel ? 'gap-1.5 px-2 text-xs font-medium' : 'w-8', open && 'bg-muted text-foreground')}
+      >
+        {icon}
+        {showLabel && label}
+      </Button>
+    </PopoverTrigger>
+  );
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      {showLabel ? trigger : <ToolbarTooltip label={label} side={side}>{trigger}</ToolbarTooltip>}
+      <PopoverContent
+        side={side}
+        align="start"
+        sideOffset={8}
+        collisionPadding={8}
+        aria-label={label}
+        // Typing here is about the words, never the selected items
+        data-disable-shortcuts="true"
+        style={{ width }}
+        className="max-h-(--radix-popover-content-available-height) max-w-[calc(100vw-1rem)] overflow-y-auto p-2.5"
+      >
+        <Content items={items} onClose={() => onOpenChange(false)} />
+      </PopoverContent>
+    </Popover>
+  );
+};
 
 // --- Main Component ---
 
@@ -54,8 +96,8 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
   onCropModeToggle,
   onTextEdit,
 }) => {
-  const { selectedIds } = useCanvasObjects();
-  const { touchSelection, isSelectMoreMode, setSelectMoreMode } = useEditor();
+  const { selectedIds, objects } = useCanvasObjects();
+  const { touchSelection, isSelectMoreMode, setSelectMoreMode, selectionTools } = useEditor();
   const isMobile = useIsMobile();
   const toolbarState = useToolbarState({ selectedObject, designSize, onTextEdit });
 
@@ -86,8 +128,8 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
   // Sticky state for Position popover
   const [isPositionOpen, setIsPositionOpen] = useState(false);
   const [isAIWriteOpen, setIsAIWriteOpen] = useState(false);
-  const isPositionOpenRef = useRef(false);
-  const isAIWriteOpenRef = useRef(false);
+  const [openToolId, setOpenToolId] = useState<string | null>(null);
+  const isPopoverOpenRef = useRef(false);
 
   const setPositionIfChanged = useCallback((next: ToolbarPosition | null) => {
     setPosition((prev) => {
@@ -109,8 +151,8 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
   // --- Positioning Logic ---
 
   const updatePosition = useCallback(() => {
-    // If position popover is open, don't move the toolbar!
-    if (isPositionOpenRef.current || isAIWriteOpenRef.current) return;
+    // While something is open from the toolbar, don't move it!
+    if (isPopoverOpenRef.current) return;
 
     if ((!selectedObject && !isMultiSelect) || !stageRef.current || !containerRef.current) {
       setPositionIfChanged(null);
@@ -210,27 +252,41 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
   useEffect(() => {
     setIsPositionOpen(false);
     setIsAIWriteOpen(false);
+    setOpenToolId(null);
   }, [selectionKey]);
 
   const handlePositionOpenChange = useCallback((open: boolean) => {
     setIsPositionOpen(open);
-    if (open) setIsAIWriteOpen(false);
+    if (open) {
+      setIsAIWriteOpen(false);
+      setOpenToolId(null);
+    }
   }, []);
 
   const handleAIWriteOpenChange = useCallback((open: boolean) => {
     setIsAIWriteOpen(open);
-    if (open) setIsPositionOpen(false);
+    if (open) {
+      setIsPositionOpen(false);
+      setOpenToolId(null);
+    }
+  }, []);
+
+  const handleToolOpenChange = useCallback((id: string, open: boolean) => {
+    setOpenToolId((current) => (open ? id : current === id ? null : current));
+    if (open) {
+      setIsPositionOpen(false);
+      setIsAIWriteOpen(false);
+    }
   }, []);
 
   // Sync ref for callback access
   useEffect(() => {
-    isPositionOpenRef.current = isPositionOpen;
-    isAIWriteOpenRef.current = isAIWriteOpen;
+    isPopoverOpenRef.current = isPositionOpen || isAIWriteOpen || openToolId !== null;
     // If we close the popover, force an update to snap to new position
-    if (!isPositionOpen && !isAIWriteOpen) {
+    if (!isPopoverOpenRef.current) {
       updatePosition();
     }
-  }, [isPositionOpen, isAIWriteOpen, updatePosition]);
+  }, [isPositionOpen, isAIWriteOpen, openToolId, updatePosition]);
 
   useEffect(() => {
     updatePosition();
@@ -263,6 +319,25 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
 
 
   const popoverSide = position?.placement === 'above' ? 'top' : 'bottom';
+
+  const selectedItems = useMemo(() => {
+    const ids = new Set(isMultiSelect ? selectedIds : selectedObject ? [selectedObject.id] : []);
+    return objects.filter((object) => ids.has(object.id));
+  }, [objects, selectedIds, selectedObject, isMultiSelect]);
+
+  const hostTools = (place: 'start' | 'end') =>
+    selectionTools
+      .filter(({ placement = 'start', showFor }) => placement === place && (!showFor || showFor(selectedItems)))
+      .map((tool) => (
+        <SelectionToolButton
+          key={tool.id}
+          tool={tool}
+          items={selectedItems}
+          side={popoverSide}
+          open={openToolId === tool.id}
+          onOpenChange={(open) => handleToolOpenChange(tool.id, open)}
+        />
+      ));
 
   if ((!selectedObject && !isMultiSelect) || !position) {
     return null;
@@ -302,6 +377,8 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
           </Button>
         </ToolbarTooltip>
       )}
+
+      {hostTools('start')}
 
       {isText && !isMultiSelect && (
         <ToolbarTooltip label="Edit Text" side={popoverSide}>
@@ -366,6 +443,8 @@ export const ContextualToolbar: React.FC<ContextualToolbarProps> = ({
           <Copy className="h-4 w-4" />
         </Button>
       </ToolbarTooltip>
+
+      {hostTools('end')}
 
       <div className="w-px h-4 bg-border mx-1 my-1" />
 

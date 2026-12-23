@@ -57,6 +57,7 @@ const itemProperties: Record<string, JsonSchema> = {
     color: { type: 'string' }, blur: number('0 removes the shadow.'), x: { type: 'number' }, y: { type: 'number' }, opacity: number('0 to 1.'),
   }),
   src: text('A picture’s address, from find_pictures, the design, or the person. Never made up.'),
+  fit: { type: 'string', enum: ['cover', 'contain'], description: 'How a picture fills its box: cover crops it (photos), contain shows all of it (logos, cut-outs).' },
   mask: { type: 'string', enum: ['none', 'circle', 'ellipse', 'triangle', 'star', 'hexagon', 'rounded-rect'], description: 'Cuts a picture to a shape.' },
   flip: flag('Mirrors a picture left to right.'),
   icon: text('An Iconify name, e.g. mdi:phone, mdi:whatsapp, mdi:instagram, mdi:map-marker.'),
@@ -82,7 +83,7 @@ export const designTools: DesignToolDefinition[] = [
   },
   {
     name: 'change_design',
-    description: 'Change one page in one go: background, size, items to remove, and items to change or add. Positions are page pixels from the top left. New items go in front, in the order listed, so list what’s behind first. Pictures are cropped to their box, never stretched. The reply names the new ids, what was adjusted to fit, and problems to fix.',
+    description: 'Change one page in one go: background, size, items to remove, and items to change or add. Positions are page pixels from the top left. New items go in front, in the order listed, so list what’s behind first. Pictures are never stretched. The reply names the new ids, what was adjusted to fit, and problems to fix.',
     parameters: object({
       page: PAGE,
       background: object({ color: text('Hex or rgba().'), gradient, image: text('A picture’s address. It covers the page.') }, [], 'Set one of these.'),

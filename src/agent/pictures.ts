@@ -25,18 +25,22 @@ const shapeOf = ({ width, height }: { width: number; height: number }) => {
   return ratio > 1.15 ? 'landscape' : ratio < 0.87 ? 'portrait' : 'square';
 };
 
-/** Null when the host has no photo source. */
-export async function searchPhotos(config: SabiCanvasConfig, query: string, shape: string | undefined, limit: number): Promise<FoundPicture[] | null> {
+/** What was asked for, then plainer: a library finds nothing for a long description. */
+async function plainer<T>(query: string, search: (words: string) => Promise<T[]>): Promise<T[]> {
+  const words = query.split(/\s+/);
+  const found = await search(query);
+  return found.length || words.length < 3 ? found : search(words.slice(0, 2).join(' '));
+}
+
+async function fromUnsplash(config: SabiCanvasConfig, query: string): Promise<FoundPicture[]> {
   const proxyUrl = proxied(config, config.proxy?.unsplashUrl, 'unsplash/photos');
-  if (!proxyUrl && !config.unsplashAccessKey) return null;
+  if (!proxyUrl && !config.unsplashAccessKey) return [];
   const params = { query, per_page: 20, page: 1 };
   const { data } = proxyUrl
     ? await axios.get(proxyUrl, { params })
     : await axios.get('https://api.unsplash.com/search/photos', { params: { ...params, client_id: config.unsplashAccessKey } });
-  const photos = ((Array.isArray(data) ? data : data?.results) ?? []) as UnsplashImage[];
-  const wanted = shape ? photos.filter((photo) => shapeOf(photo) === shape) : photos;
   // `regular` is 1080 px wide, whatever the photo's own size
-  return (wanted.length ? wanted : photos).slice(0, limit).map((photo) => ({
+  return (((Array.isArray(data) ? data : data?.results) ?? []) as UnsplashImage[]).map((photo) => ({
     src: photo.urls.regular,
     width: 1080,
     height: Math.round((1080 * photo.height) / photo.width),
@@ -45,21 +49,49 @@ export async function searchPhotos(config: SabiCanvasConfig, query: string, shap
   }));
 }
 
-/** Null when the host has no illustration source. */
-export async function searchIllustrations(config: SabiCanvasConfig, query: string, limit: number): Promise<FoundPicture[] | null> {
+async function fromPixabay(config: SabiCanvasConfig, query: string, kind: Record<string, string>): Promise<FoundPicture[]> {
   const proxyUrl = proxied(config, config.proxy?.pixabayUrl, 'pixabay');
-  if (!proxyUrl && !config.pixabayApiKey) return null;
-  const params = { q: query, per_page: 20, page: 1, image_type: 'illustration', colors: 'transparent' };
+  if (!proxyUrl && !config.pixabayApiKey) return [];
+  const params = { q: query, per_page: 20, page: 1, ...kind };
   const { data } = proxyUrl
     ? await axios.get(proxyUrl, { params })
     : await axios.get('https://pixabay.com/api/', { params: { ...params, key: config.pixabayApiKey } });
-  return ((data?.hits ?? []) as PixabayHit[]).slice(0, limit).map((hit) => ({
+  return ((data?.hits ?? []) as PixabayHit[]).map((hit) => ({
     src: hit.largeImageURL || hit.webformatURL,
     width: hit.imageWidth,
     height: hit.imageHeight,
     description: hit.tags,
     preview: hit.webformatURL,
   }));
+}
+
+const hasUnsplash = (config: SabiCanvasConfig) => !!(config.proxy?.baseUrl || config.proxy?.unsplashUrl || config.unsplashAccessKey);
+const hasPixabay = (config: SabiCanvasConfig) => !!(config.proxy?.baseUrl || config.proxy?.pixabayUrl || config.pixabayApiKey);
+
+/** Photos from Unsplash, or from Pixabay when that isn't set up, fails or has none. Null when the host has neither. */
+export async function searchPhotos(config: SabiCanvasConfig, query: string, shape: string | undefined, limit: number): Promise<FoundPicture[] | null> {
+  if (!hasUnsplash(config) && !hasPixabay(config)) return null;
+  let photos: FoundPicture[] = [];
+  let failure: unknown;
+  for (const source of [fromUnsplash, (from: SabiCanvasConfig, words: string) => fromPixabay(from, words, { image_type: 'photo' })]) {
+    try {
+      photos = await plainer(query, (words) => source(config, words));
+      if (photos.length) break;
+    } catch (error) {
+      failure = error;
+    }
+  }
+  if (!photos.length && failure) throw failure;
+  const wanted = shape ? photos.filter((photo) => shapeOf(photo) === shape) : photos;
+  // A few of the right shape beat many of the wrong one, but one or two is no choice
+  return (wanted.length >= 4 ? wanted : photos).slice(0, limit);
+}
+
+/** Null when the host has no illustration source. */
+export async function searchIllustrations(config: SabiCanvasConfig, query: string, limit: number): Promise<FoundPicture[] | null> {
+  if (!hasPixabay(config)) return null;
+  const found = await plainer(query, (words) => fromPixabay(config, words, { image_type: 'illustration', colors: 'transparent' }));
+  return found.slice(0, limit);
 }
 
 const loadImage = (src: string) =>

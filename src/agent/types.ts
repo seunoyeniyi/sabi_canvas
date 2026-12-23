@@ -104,6 +104,8 @@ export interface DesignItemInput {
   shadow?: DesignShadow | null;
   /** A picture's address. */
   src?: string | null;
+  /** How a picture fills its width and height: `cover` (default) crops it, `contain` shows all of it. */
+  fit?: 'cover' | 'contain' | null;
   mask?: ImageMaskShape | null;
   /** Mirrors a picture left to right. */
   flip?: boolean | null;

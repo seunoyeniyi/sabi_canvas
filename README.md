@@ -15,6 +15,7 @@ A powerful, open-source canvas design editor framework built with React and Konv
 - **Auto-save** , project persistence via localStorage
 - **Dark/Light mode** , full theme support
 - **AI writing** , AI-powered text assistant (OpenAI, Gemini, Claude, Deepseek, Grok)
+- **Your own AI assistant** , your button and chat in the editor, a prompt by the selected items, your model on your server, and tools that let it read, see and change the design
 - **Photo search** , Unsplash integration
 - **Graphics search** , Pixabay transparent illustrations
 - **Background removal** , Cloudinary-powered
@@ -343,6 +344,9 @@ VITE_GROK_MODEL=...              # optional, default: grok-2-latest
 | `hideDownload` | `boolean` | `false` | Hides the Download button, e.g. when designs are only sold printed |
 | `touchSelection` | `TouchSelectionOptions` | all on | Selecting several items on phones, where one finger moves the view. `pressAndHold`: press and hold an empty spot, then drag, to draw a selection box (a quick drag still moves the view, and the hold no longer opens the menu there). `holdMs`: how long to hold (default 400). `selectMore`: a "Select more" button over the selection, so each tap adds or removes an item, with an "N selected · Done" chip. `showTip`: a one-time tip about press and hold once there are two or more items |
 | `customTools` | `EditorCustomTool[]` | , | Your own buttons in the side toolbar (the bottom bar on phones), each opening your own panel. See [Your own toolbar tools](#your-own-toolbar-tools) |
+| `sidePanels` | `EditorSidePanel[]` | , | Your own panels docked beside the canvas (below it on phones), each with a button in the top bar, e.g. a chat with your AI. See [Your own AI assistant](#your-own-ai-assistant) |
+| `selectionTools` | `EditorSelectionTool[]` | , | Your own buttons in the toolbar that floats by the selected items, each opening your own content there, e.g. a prompt that asks your AI to change just those items. See [A prompt by the selected items](#3-a-prompt-by-the-selected-items) |
+| `appBarEnd` | `ReactNode` | , | Anything of yours in the top bar, just before `saveAction` and Download, e.g. a button of your own |
 | `hideTools` | `string[]` | , | Toolbar tools to leave out, by id: `templates`, `elements`, `text`, `photos`, `upload`, `background`, `layers`, `resize`, or yours |
 | `appBarStart` | `ReactNode` | , | Your own content at the very start of the top bar, before the menu button and the title, e.g. a back arrow out of an editor opened as a full-screen dialog |
 | `downloadButton` | `DownloadButtonOptions` | , | How Download looks and where it goes on phones: `variant` (default filled, or outlined when your `saveAction` is the filled button, so only one stands out), `label` (default "Download"), `phone`: `'menu'` (in the "⋯" menu, the default) or `'bar'` |
@@ -819,6 +823,10 @@ import type { SabiCanvasConfig, SabiCanvasAIConfig } from 'sabi-canvas';
 // App bar and editor API
 import type { AppBarSaveAction, SaveActionContext, EditorApi, EditorSaveState, ExportPagesOptions, ExportedPage } from 'sabi-canvas';
 
+// Your own AI assistant (servers: import { designTools } from 'sabi-canvas/agent-tools')
+import { useDesignAgent, designTools, PromptField } from 'sabi-canvas';
+import type { DesignAgent, DesignCheckpoint, DesignToolResult, EditorSidePanel } from 'sabi-canvas';
+
 // Print on demand
 import {
   createMockupProject, replaceMockupPicture, analyzePrintDesign, printPixels,
@@ -920,6 +928,190 @@ const tools: EditorCustomTool[] = [
 `useApplyTemplate()` returns `apply(design, { asNewPages })`: by default the design's first page replaces the active page (its other pages are added after it); `asNewPages: true` adds every page after the active one instead, so nothing is lost. While a customer designs on a product it's always added inside the print area.
 
 `title` sets the panel's heading (default: `label`). A tool with the id of a built-in one, or one listed in `hideTools`, isn't shown.
+
+---
+
+## Your own AI assistant
+
+Bring your own AI into the editor: your button in the top bar, your chat beside the canvas, your model on your server. No API key goes in the browser. The package gives your AI hands: seven tools that read the open design, look at it as a picture, and change it.
+
+There are two halves:
+
+- **The tool list** (names, descriptions, JSON Schemas) is plain data. Your server imports it from `sabi-canvas/agent-tools`, which has no React or browser code, and hands it to your model.
+- **The work** happens in the open editor: `useDesignAgent().run(name, input)` carries out what the model asked and returns what happened.
+
+### 1. The button and the panel
+
+```tsx
+import { EditorLayout, type EditorSidePanel } from 'sabi-canvas';
+import { Sparkles } from 'lucide-react';
+
+// Made once (a constant or useMemo), so the chat keeps its state
+const sidePanels: EditorSidePanel[] = [
+  {
+    id: 'ai',
+    label: 'Design with AI',
+    icon: <Sparkles className="h-4 w-4" />,
+    panel: DesignChat,
+    defaultOpen: 'wide', // open from the start where it fits beside the canvas
+  },
+];
+
+<EditorLayout sidePanels={sidePanels} />;
+```
+
+The canvas shrinks to make room, so people watch the design change as they chat. On phones the panel sits below the canvas.
+
+| `EditorSidePanel` | Default | |
+|---|---|---|
+| `id`, `label`, `icon` | , | The button and the panel's heading |
+| `panel` | , | Your component. Gets `onClose`. Every editor hook works in it, and it stays mounted while closed |
+| `title` | `label` | The heading. `null` leaves the whole header to you |
+| `button` | `{ variant: 'outline' }` | `{ variant, labelOnPhones, className }`, or `false` for none |
+| `renderButton` | , | `({ isOpen, toggle }) => ReactNode`: draws your own button instead |
+| `width`, `phoneHeight` | `380`, `'58dvh'` | Its size beside the canvas, and below it on phones |
+| `defaultOpen` | `false` | `true`, or `'wide'` for wide screens only |
+| `showIn` | `'all'` | `'editor'`, or `'customer'` (only while a customer designs on a product) |
+
+Open or close it from anywhere with `editorRef.current.openSidePanel('ai')` and `openSidePanel(null)`.
+
+### 2. The chat
+
+Your server asks the model. Whenever the model wants a tool, the browser runs it and sends the result back, until the model is done. This one uses Claude; any model with tool calling works the same way.
+
+```tsx
+import { useRef, useState } from 'react';
+import { useDesignAgent, type DesignCheckpoint } from 'sabi-canvas';
+
+function DesignChat() {
+  const agent = useDesignAgent();
+  const [reply, setReply] = useState('');
+  const messages = useRef<any[]>([]);
+  const before = useRef<DesignCheckpoint | null>(null);
+
+  async function send(text: string) {
+    before.current = agent.checkpoint(); // for "Undo" on the whole reply
+    messages.current.push({ role: 'user', content: text });
+    for (let step = 0; step < 12; step += 1) {
+      const answer = await fetch('/api/design-chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: messages.current }),
+      }).then((response) => response.json());
+      messages.current.push({ role: 'assistant', content: answer.content });
+
+      const results = [];
+      for (const part of answer.content) {
+        if (part.type === 'text') setReply(part.text);
+        if (part.type !== 'tool_use') continue;
+        const { image, ...result } = await agent.run(part.name, part.input);
+        results.push({
+          type: 'tool_result',
+          tool_use_id: part.id,
+          content: [
+            { type: 'text', text: JSON.stringify(result) },
+            // Send pictures as pictures, so the model sees them
+            ...(image ? [{ type: 'image', source: { type: 'base64', media_type: image.mimeType, data: image.data } }] : []),
+          ],
+        });
+      }
+      if (!results.length) return;
+      messages.current.push({ role: 'user', content: results });
+    }
+  }
+
+  return <MyChat reply={reply} onSend={send} onUndo={() => before.current && agent.restore(before.current)} />;
+}
+```
+
+```ts
+// Your server
+import Anthropic from '@anthropic-ai/sdk';
+import { designTools } from 'sabi-canvas/agent-tools';
+
+const claude = new Anthropic(); // reads ANTHROPIC_API_KEY
+
+export async function designChat(messages) {
+  return claude.messages.create({
+    model: 'claude-opus-5-6',
+    max_tokens: 9000, // a whole page of items is a long answer
+    system: 'You are a graphic designer working in the design the person has open. …',
+    tools: designTools.map(({ name, description, parameters }) => ({ name, description, input_schema: parameters })),
+    messages,
+  });
+}
+```
+
+### 3. A prompt by the selected items
+
+Clicking something on the canvas brings up a small toolbar beside it. Put your AI there too, so people can pick an item (or several) and say what to change about just that:
+
+```tsx
+import { EditorLayout, PromptField, type CanvasObject, type EditorSelectionTool } from 'sabi-canvas';
+import { Sparkles } from 'lucide-react';
+
+function AskAi({ items, onClose }: { items: CanvasObject[]; onClose: () => void }) {
+  const chat = useMyChat(); // your chat's state, kept above <EditorLayout> so a reply carries on when this closes
+  return (
+    <PromptField
+      busy={chat.busy}
+      status={chat.status} // e.g. "Changing the colours…"
+      onStop={chat.stop}
+      onSend={(text) => chat.send(`${text}\n\n(Only these items: ${items.map((item) => item.id).join(', ')})`)}
+      suggestions={items[0]?.type === 'text' ? ['Make it shorter', 'Make it stand out'] : ['Use my brand colours']}
+      toolbar={<MyModelMenu />} // optional, at the bottom left of the field
+    >
+      {chat.answer && <p className="px-1 text-sm">{chat.answer}</p>}
+    </PromptField>
+  );
+}
+
+// Made once (a constant or useMemo)
+const selectionTools: EditorSelectionTool[] = [
+  { id: 'ask-ai', label: 'Ask AI', icon: <Sparkles className="h-4 w-4" />, panel: AskAi },
+];
+
+<EditorLayout selectionTools={selectionTools} sidePanels={sidePanels} />;
+```
+
+The item ids are the ones the design tools use, so your AI can change them straight away.
+
+| `EditorSelectionTool` | Default | |
+|---|---|---|
+| `id`, `label`, `icon` | , | The button. The label is its tooltip |
+| `panel` | , | Your component. Gets `items` (the selected items, up to date) and `onClose`. Every editor hook works in it. It closes, and is unmounted, when something else is selected |
+| `showLabel` | `false` | Writes the label beside the icon |
+| `width` | `340` | How wide it opens, in pixels. Never wider than the screen |
+| `showFor` | all items | `(items) => boolean`, e.g. `(items) => items.every((item) => item.type === 'image')` |
+| `placement` | `'start'` | `'end'` puts the button before Delete |
+| `showIn` | `'all'` | `'editor'`, or `'customer'` (only while a customer designs on a product) |
+
+It isn't only for AI: any button of yours for the selected items fits here. `PromptField` is the ready-made text field: Enter sends, Shift+Enter starts a new line, and on phones the keyboard only opens when the field is tapped. `children` go above it, `toolbar` inside it.
+
+Prefer to run the loop on your server? Send each tool call to the browser (over your stream or a socket), call `agent.run` there, and post the result back.
+
+### The tools
+
+| Tool | What it does |
+|---|---|
+| `read_design` | The pages, and every item on one: ids, positions, words, fonts, colours. Also what the person has selected |
+| `look_at_design` | A page as a picture (`image`), for models that can see |
+| `change_design` | Everything on one page in one go: background, size, items to add, change or remove, colours and fonts to swap |
+| `change_pages` | Add, copy, remove, rename or open a page |
+| `find_templates`, `use_template` | Ready-made designs from your [template source](#templates), with a numbered picture of them |
+| `find_pictures` | Photos, illustrations and icons, from the sources in `config` |
+
+Items are described simply: page pixels from the top left, rotation around the item's own middle, one `color`. The editor does the hard part: it loads fonts and pictures first, crops pictures to their box instead of stretching them (`fit: "contain"` keeps a logo whole), shrinks words that don't fit, and reports `problems` it can see (off the page, too small, hard to read, overlapping) for the model to fix.
+
+Good to know:
+
+- `run` never throws. A refusal comes back as `{ ok: false, error }`, written for the model.
+- Calls run one at a time. Each change is one undo step on its page, and auto-saves like the person's own.
+- `checkpoint()` and `restore()` take back a whole reply. The checkpoint lives in memory, so it lasts while the editor is open.
+- While a customer designs on a product, the AI can only touch what they added, inside the print area.
+- Properties that are `null` count as not given, for models that send every property.
+- The tool list is about 2,500 tokens. If your provider has a strict schema mode, leave it off: it makes the model write out every optional property.
+- Outside the panel, use `editorRef.current.agent`: the same object, e.g. to fill in a design from your own code without any AI.
 
 ---
 

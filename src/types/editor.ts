@@ -1,3 +1,4 @@
+import type { CanvasObject } from './canvas-objects';
 import type { Project } from './project';
 
 // Sabi Canvas Type Definitions
@@ -384,6 +385,38 @@ export interface EditorCustomTool {
 }
 
 /**
+ * Your own button in the toolbar that floats by the selected items, opening
+ * your own content right there, e.g. a prompt that asks your AI to change just
+ * those items. Pass a list to `<EditorLayout selectionTools={…} />`, made once
+ * (a constant or `useMemo`). `PromptField` is a ready-made prompt to put in it.
+ */
+export interface EditorSelectionTool {
+  /** Unique among your selection tools. */
+  id: string;
+  /** The button's tooltip, and its name for screen readers. */
+  label: string;
+  /** About 16px, e.g. `<Sparkles className="h-4 w-4" />`. */
+  icon: React.ReactNode;
+  /** Writes the label beside the icon too. Default `false`, to keep the bar short. */
+  showLabel?: boolean;
+  /**
+   * What opens by the button, inside the editor, so the editor's hooks work
+   * there (`useDesignAgent`, `useCanvasObjects`…). `items` are the selected
+   * items. It closes when others are selected, and is unmounted when closed:
+   * keep what must outlive it, such as a reply under way, outside it.
+   */
+  panel: React.ComponentType<{ items: CanvasObject[]; onClose: () => void }>;
+  /** How wide it opens, in pixels (never wider than the screen). Default 340. */
+  width?: number;
+  /** Return false to leave the button out for these items, e.g. to show it for pictures only. */
+  showFor?: (items: CanvasObject[]) => boolean;
+  /** Where the button goes in the bar. Default `start`. */
+  placement?: 'start' | 'end';
+  /** `customer`: only while a customer designs on a product; `editor`: never then. Default `all`. */
+  showIn?: 'all' | 'editor' | 'customer';
+}
+
+/**
  * Your own panel docked beside the canvas, with its own button in the top
  * bar, e.g. a chat with your AI assistant. The canvas makes room for it, so
  * the design stays in view: on the right on wide screens, below on phones.
@@ -489,6 +522,8 @@ export interface EditorContextValue extends EditorState {
   customTools: EditorCustomTool[];
   /** Tools left out of the toolbar, by id (`EditorLayout`'s `hideTools`). */
   hiddenTools: string[];
+  /** Your own buttons by the selected items (`EditorLayout`'s `selectionTools`) that apply now. */
+  selectionTools: EditorSelectionTool[];
   /** Your own docked panels (`EditorLayout`'s `sidePanels`) that apply now. */
   sidePanels: EditorSidePanel[];
   /** The open one's id, or null. */

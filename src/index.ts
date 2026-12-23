@@ -70,6 +70,8 @@ export { CustomFontsProvider, useCustomFonts } from './contexts/CustomFontsConte
 
 // ─── Your own AI assistant ────────────────────────────────────────────────────
 export { useDesignAgent } from './agent/DesignAgentContext';
+export { PromptField } from './components/PromptField';
+export type { PromptFieldProps } from './components/PromptField';
 export { designTools } from './agent/tools';
 export type {
   DesignAgent,
@@ -128,6 +130,7 @@ export type {
   ExportedPage,
   TouchSelectionOptions,
   EditorCustomTool,
+  EditorSelectionTool,
   EditorSidePanel,
   ToolbarProps,
   ToolItem,

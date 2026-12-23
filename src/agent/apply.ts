@@ -109,6 +109,14 @@ function cropFor(image: ImageObject, box: { width: number; height: number }): Pa
   };
 }
 
+/** The largest box of the picture's own shape inside the asked-for one, in its middle. */
+function containedIn(box: Box, natural: { width: number; height: number }): Box {
+  const scale = Math.min(box.width / natural.width, box.height / natural.height);
+  const width = natural.width * scale;
+  const height = natural.height * scale;
+  return { x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width, height };
+}
+
 /** How far down a text item can grow before it meets something, on the page. */
 function roomBelow(text: CanvasObject, objects: CanvasObject[], size: { width: number; height: number }): number {
   const map = objectMapOf(objects);
@@ -256,6 +264,7 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
         });
         Object.assign(image, cropFor(image, { width: image.width, height: image.height }));
       }
+      if (props.fit === 'contain') Object.assign(image, { cropX: undefined, cropY: undefined, cropWidth: undefined, cropHeight: undefined });
       if (given(props.mask) && MASKS.has(props.mask)) image.maskShape = props.mask;
       if (given(props.cornerRadius)) image.cornerRadius = Math.max(0, props.cornerRadius / scale);
       if (given(props.flip)) image.flipX = props.flip;
@@ -415,6 +424,19 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
     objects = [...rest.slice(0, index), object, ...rest.slice(index)];
   };
 
+  /** Says so when a picture's box hides much of it (right for a photo, wrong for a logo), or stretches it until it blurs. */
+  function notePicture(id: string, props: DesignItemInput) {
+    if (!(props.src || props.fit || given(props.width) || given(props.height))) return;
+    const image = objects.find((item) => item.id === id);
+    if (image?.type !== 'image' || !image.naturalWidth || !image.naturalHeight || isSvgSrc(image.src)) return;
+    const called = image.name ? `"${image.name}"` : id;
+    const enlarged = pageBoxOf(image, objectMapOf(objects)).width / (image.cropWidth || image.naturalWidth);
+    if (enlarged > 2) notes.push(`The picture ${called} is only ${image.naturalWidth}x${image.naturalHeight}, shown ${round(enlarged, 1)} times larger, so it looks blurry. Use a larger picture, or show it smaller. If it's a logo, it belongs small in a corner, never as a photo.`);
+    if (props.fit || !image.cropWidth || !image.cropHeight) return;
+    const shown = (image.cropWidth * image.cropHeight) / (image.naturalWidth * image.naturalHeight);
+    if (shown < 0.75) notes.push(`Only ${Math.round(shown * 100)}% of the picture ${called} shows in its box (its own size is ${image.naturalWidth}x${image.naturalHeight}). If it's a logo or a cut-out, use fit: "contain".`);
+  }
+
   // ── Remove ────────────────────────────────────────────────────────────────
   for (const id of input.remove ?? []) {
     attempt(`Removing ${id}`, () => {
@@ -525,7 +547,11 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
   }
 
   // ── Items ─────────────────────────────────────────────────────────────────
-  for (const update of (input.items ?? []).filter((item): item is DesignItemChange & { id: string } => !!item.id)) {
+  // Models sometimes name a new item in `id` ("logo"). With no such item, and words or a picture to show, it's a new one
+  const isNew = (item: DesignItemChange) =>
+    !item.id || (!objects.some((object) => object.id === item.id) && /^[a-z][a-z0-9 _-]{0,30}$/i.test(item.id) && !/\d{5}/.test(item.id) && !!(item.type || item.src || item.text || item.icon));
+  const additions = (input.items ?? []).filter(isNew);
+  for (const update of (input.items ?? []).filter((item): item is DesignItemChange & { id: string } => !isNew(item))) {
     attempt(`Changing ${update?.id}`, () => {
       const object = find(update.id);
       if (object.locked && update.locked !== false) throw new Refusal('this item is locked. Ask the person before unlocking it with locked: false.');
@@ -535,7 +561,16 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
         const replacement = createItem({ ...update, ...box, type: 'icon', color: update.color ?? (object.type === 'path' ? object.fill : undefined) });
         put(placedAt({ ...replacement, id: object.id, parentId: object.parentId, name: object.name }, { ...box, rotation: before.rotation }, objectMapOf(objects)));
       } else {
-        put(placed(sized(styled(object, update), update, object), update, before));
+        const next = styled(object, update);
+        const whole = next.type === 'image' && update.fit === 'contain' && next.naturalWidth && next.naturalHeight
+          ? containedIn(
+            { x: update.x ?? before.x, y: update.y ?? before.y, width: update.width ?? before.width, height: update.height ?? before.height },
+            { width: next.naturalWidth, height: next.naturalHeight },
+          )
+          : undefined;
+        const asked = whole ? { ...update, ...whole } : update;
+        put(placed(sized(next, asked, object), asked, before));
+        notePicture(object.id, update);
       }
       changed.add(object.id);
       layered(object.id, update);
@@ -575,6 +610,10 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
       const height = props.height ?? width / ratio;
       const image = createImageObject(natural.src, at, { width, height }, { width: natural.width, height: natural.height });
       const { width: _width, height: _height, src: _src, ...rest } = props;
+      if (props.fit === 'contain' && given(props.width) && given(props.height)) {
+        const whole = containedIn({ x: props.x ?? 0, y: props.y ?? 0, width, height }, natural);
+        return finish({ ...image, width: whole.width, height: whole.height }, { ...rest, ...(given(props.x) ? { x: whole.x } : {}), ...(given(props.y) ? { y: whole.y } : {}) });
+      }
       return finish({ ...image, ...cropFor(image, { width, height }) }, rest);
     }
 
@@ -619,7 +658,7 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
     return finish({ ...shape, fill: '#E5E7EB', stroke: 'transparent', innerTextFontSize: props.text ? Math.round((props.height ?? 100) * 0.36) : undefined, innerTextFontFamily: props.text ? fontsOn(objects)[0] : undefined } as CanvasObject, props);
   }
 
-  for (const addition of (input.items ?? []).filter((item) => !item.id)) {
+  for (const addition of additions) {
     attempt(`Adding ${addition?.name ?? addition?.text?.slice(0, 30) ?? addition?.type ?? 'an item'}`, () => {
       let fresh: CanvasObject[];
       if (addition.copyOf) {
@@ -637,6 +676,7 @@ export function applyChange(page: CanvasPage, input: ChangeDesignInput, context:
       if (customerArea) fresh = fresh.map((item) => ({ ...item, objectRole: 'customer' as const }));
       objects = [...objects, ...fresh];
       added.push(fresh[0].id);
+      notePicture(fresh[0].id, addition);
       layered(fresh[0].id, addition);
     });
   }
