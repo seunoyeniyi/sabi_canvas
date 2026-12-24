@@ -1091,7 +1091,7 @@ The item ids are the ones the design tools use, so your AI can change them strai
 
 If your AI covers wording too, leave out the built-in AI Write button with `config.ai.hideWriteButton`.
 
-It isn't only for AI: any button of yours for the selected items fits here. `PromptField` is the ready-made text field: Enter sends, Shift+Enter starts a new line, and on phones the keyboard only opens when the field is tapped. `children` go above it, `toolbar` inside it.
+It isn't only for AI: any button of yours for the selected items fits here. `PromptField` is the ready-made text field: Enter sends, Shift+Enter starts a new line, and on phones the keyboard only opens when the field is tapped. `children` go above it, `toolbar` inside it. Clicking one of its `suggestions` puts it in the field, so people can adjust it before sending; `sendSuggestions` sends it at once instead.
 
 Prefer to run the loop on your server? Send each tool call to the browser (over your stream or a socket), call `agent.run` there, and post the result back.
 

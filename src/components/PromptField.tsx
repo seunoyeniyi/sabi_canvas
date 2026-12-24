@@ -15,8 +15,10 @@ export interface PromptFieldProps {
   onStop?: () => void;
   /** Shown with a spinner while busy, e.g. `Changing the colours`. */
   status?: React.ReactNode;
-  /** Ready-made requests under the empty field; a click sends one. */
+  /** Ready-made requests under the empty field. A click puts one in the field, to adjust and send. */
   suggestions?: (string | { label: string; text: string })[];
+  /** Sends a clicked suggestion at once instead. Default `false`. */
+  sendSuggestions?: boolean;
   /** At the bottom left of the field, e.g. a model menu. */
   toolbar?: React.ReactNode;
   /** Above the field, e.g. what your AI answered, with an Undo. */
@@ -39,6 +41,7 @@ export const PromptField: React.FC<PromptFieldProps> = ({
   onStop,
   status,
   suggestions = [],
+  sendSuggestions = false,
   toolbar,
   children,
   autoFocus = true,
@@ -63,6 +66,18 @@ export const PromptField: React.FC<PromptFieldProps> = ({
     if (!text.trim() || busy) return;
     onSend(text.trim());
     setValue('');
+  };
+
+  const pick = (text: string) => {
+    if (sendSuggestions) return send(text);
+    setValue(text);
+    const element = field.current;
+    // The keyboard would cover the design on touch screens: there the person taps the field, or just sends
+    if (!element || window.matchMedia('(hover: none), (pointer: coarse)').matches) return;
+    requestAnimationFrame(() => {
+      element.focus({ preventScroll: true });
+      element.setSelectionRange(element.value.length, element.value.length);
+    });
   };
 
   return (
@@ -115,7 +130,7 @@ export const PromptField: React.FC<PromptFieldProps> = ({
           {suggestions.map((suggestion) => {
             const { label: name, text } = typeof suggestion === 'string' ? { label: suggestion, text: suggestion } : suggestion;
             return (
-              <Button key={name} type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs font-normal" onClick={() => send(text)}>
+              <Button key={name} type="button" variant="outline" size="sm" className="h-8 px-2.5 text-xs font-normal" onClick={() => pick(text)}>
                 {name}
               </Button>
             );
